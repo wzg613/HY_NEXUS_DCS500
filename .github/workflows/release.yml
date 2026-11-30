@@ -52,11 +52,16 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+      - name: Collect installer files
+        run: |
+          mkdir -p release
+          find artifacts -type f -exec cp -v {} release/ \;
+          ls -lh release
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
           name: Nexus DCS Engineering ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
           body_path: engineering-station/RELEASE_NOTES_v0.1.0.md
-          files: artifacts/**/*
+          files: release/*
           generate_release_notes: true
