@@ -1,0 +1,16 @@
+[Unit]
+Description=Run the NexusScada data-plane health watch every minute
+# B3-2:巡检周期决定了"僵死→拉起"的最坏时延 = 周期 + 失败阈值 × 周期
+# (默认 1min × 3 ≈ 3min)。gateway 的 WS 断开由前端退避重连自愈
+# (2026-10-08 断链修复),因此这个量级不会造成操作员可见的长时间静止。
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1min
+AccuracySec=10s
+# 设备断电/休眠错过排程后补跑一次,避免巡检静默停摆(巡检停摆 = 看护失效)。
+Persistent=true
+Unit=nexus-health-watch.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,350 @@
+#include "program_store.h"
+
+#include "stc/program_package.h"
+
+#include <cerrno>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <unistd.h>
+
+namespace nexus {
+namespace ctrl {
+
+namespace {
+constexpr char kMagic[4] = {'N', 'S', 'P', '1'};
+constexpr std::uint32_t kFormatVersion = 1;
+
+bool WriteU32(FILE* f, std::uint32_t v) { return std::fwrite(&v, sizeof(v), 1, f) == 1; }
+bool ReadU32(FILE* f, std::uint32_t* v) { return std::fread(v, sizeof(*v), 1, f) == 1; }
+}  // namespace
+
+bool ProgramStore::Init(std::string* error) {
+  const char* env = std::getenv("NEXUS_PROGRAM_STORE_DIR");
+  const std::string dir = env != nullptr ? env : "/var/lib/nexus/programs";
+  if (InitAt(dir, error)) return true;
+  // 目录不可写（CI/普通用户）时退回内存态，测试与只读环境可用。
+  if (error != nullptr) error->clear();
+  return InitAt("", nullptr);
+}
+
+bool ProgramStore::InitAt(const std::string& dir, std::string* error) {
+  if (initialised_) {
+    if (error != nullptr) *error = "E_STORE: already initialised";
+    return false;
+  }
+  slots_ = {};
+  current_.store(nullptr, std::memory_order_release);
+  currentId_.store(0, std::memory_order_release);
+  currentIdx_ = -1;
+  previousIdx_ = -1;
+  nextId_ = 1;
+  persistent_ = false;
+  dir_.clear();
+  if (!dir.empty()) {
+    // mkdir -p
+    std::string cur;
+    for (std::size_t i = 0; i < dir.size(); ++i) {
+      cur.push_back(dir[i]);
+      if (dir[i] == '/' && cur.size() > 1) {
+        ::mkdir(cur.c_str(), 0755);
+      }
+    }
+    if (::mkdir(dir.c_str(), 0755) != 0 && errno != EEXIST) {
+      if (error != nullptr) {
+        *error = std::string("E_STORE: mkdir ") + dir + ": " + std::strerror(errno);
+      }
+      return false;
+    }
+    dir_ = dir;
+    persistent_ = true;
+  }
+  initialised_ = true;
+  if (!Restore(error)) {
+    initialised_ = false;
+    return false;
+  }
+  return true;
+}
+
+std::string ProgramStore::StatePath() const { return dir_ + "/programs.db"; }
+
+bool ProgramStore::Persist(std::string* error) {
+  if (!persistent_) return true;
+  const std::string tmp = StatePath() + ".tmp";
+  FILE* f = std::fopen(tmp.c_str(), "wb");
+  if (f == nullptr) {
+    if (error != nullptr) *error = std::string("E_STORE: open ") + tmp + ": " + std::strerror(errno);
+    return false;
+  }
+  bool ok = std::fwrite(kMagic, 1, sizeof(kMagic), f) == sizeof(kMagic) &&
+            WriteU32(f, kFormatVersion) && WriteU32(f, nextId_) &&
+            WriteU32(f, currentId_.load()) && WriteU32(f, previousId_.load());
+  std::uint32_t used = 0;
+  for (const Slot& s : slots_) used += s.used ? 1 : 0;
+  ok = ok && WriteU32(f, used);
+  for (const Slot& s : slots_) {
+    if (!s.used) continue;
+    ok = ok && WriteU32(f, s.id) && WriteU32(f, s.inputCount) && WriteU32(f, s.outputCount) &&
+         WriteU32(f, s.localCount) && WriteU32(f, s.instrCount);
+    if (ok && s.instrCount > 0) {
+      ok = std::fwrite(s.code.data(), sizeof(Instr), s.instrCount, f) == s.instrCount;
+    }
+    if (!ok) break;
+  }
+  if (ok) {
+    std::fflush(f);
+    ::fsync(::fileno(f));
+  }
+  std::fclose(f);
+  if (!ok) {
+    ::unlink(tmp.c_str());
+    if (error != nullptr) *error = "E_STORE: write failed: " + tmp;
+    return false;
+  }
+  if (::rename(tmp.c_str(), StatePath().c_str()) != 0) {
+    ::unlink(tmp.c_str());
+    if (error != nullptr) *error = std::string("E_STORE: rename: ") + std::strerror(errno);
+    return false;
+  }
+  return true;
+}
+
+bool ProgramStore::Restore(std::string* error) {
+  if (!persistent_) return true;
+  FILE* f = std::fopen(StatePath().c_str(), "rb");
+  if (f == nullptr) {
+    if (errno == ENOENT) return true;
+    if (error != nullptr) *error = std::string("E_STORE: open state: ") + std::strerror(errno);
+    return false;
+  }
+  char magic[4] = {};
+  std::uint32_t version = 0, nextId = 0, activeId = 0, previousId = 0, used = 0;
+  bool ok = std::fread(magic, 1, sizeof(magic), f) == sizeof(magic) &&
+            std::memcmp(magic, kMagic, sizeof(magic)) == 0 && ReadU32(f, &version) &&
+            version == kFormatVersion && ReadU32(f, &nextId) && ReadU32(f, &activeId) &&
+            ReadU32(f, &previousId) && ReadU32(f, &used) && used <= kSlots;
+  std::size_t restored = 0;
+  int activeIdx = -1, previousIdx = -1;
+  while (ok && restored < used) {
+    std::uint32_t id = 0, in = 0, out = 0, local = 0, instr = 0;
+    ok = ReadU32(f, &id) && ReadU32(f, &in) && ReadU32(f, &out) && ReadU32(f, &local) &&
+         ReadU32(f, &instr);
+    if (!ok || instr > 1024) {
+      ok = false;
+      break;
+    }
+    std::vector<Instr> code(instr);
+    if (instr > 0 && std::fread(code.data(), sizeof(Instr), instr, f) != instr) {
+      ok = false;
+      break;
+    }
+    int idx = -1;
+    for (std::size_t i = 0; i < kSlots; ++i) {
+      if (!slots_[i].used) {
+        idx = static_cast<int>(i);
+        break;
+      }
+    }
+    if (idx < 0) {
+      ok = false;
+      break;
+    }
+    auto program = std::make_unique<Program>();
+    std::string perr;
+    if (!program->LoadWithLocals(code.data(), code.size(), in, out, local, &perr)) {
+      ok = false;
+      break;
+    }
+    Slot& s = slots_[static_cast<std::size_t>(idx)];
+    s.program = std::move(program);
+    s.id = id;
+    s.inputCount = in;
+    s.outputCount = out;
+    s.localCount = local;
+    s.instrCount = instr;
+    s.code = std::move(code);
+    s.used = true;
+    if (id == activeId) activeIdx = idx;
+    if (id == previousId) previousIdx = idx;
+    ++restored;
+  }
+  std::fclose(f);
+  if (!ok) {
+    slots_ = {};
+    if (error != nullptr) *error = "E_STORE: corrupt state file";
+    return false;
+  }
+  currentIdx_ = activeIdx;
+  previousIdx_ = previousIdx;
+  if (activeIdx >= 0) {
+    current_.store(slots_[static_cast<std::size_t>(activeIdx)].program.get(),
+                   std::memory_order_release);
+  }
+  currentId_.store(activeId, std::memory_order_release);
+  previousId_.store(previousId, std::memory_order_release);
+  nextId_ = nextId > 0 ? nextId : 1;
+  return true;
+}
+
+int ProgramStore::FindSlot(std::uint32_t id) const {
+  for (std::size_t i = 0; i < kSlots; ++i) {
+    if (slots_[i].used && slots_[i].id == id) return static_cast<int>(i);
+  }
+  return -1;
+}
+
+int ProgramStore::AllocateSlot(std::string* error) {
+  for (std::size_t i = 0; i < kSlots; ++i) {
+    if (!slots_[i].used) return static_cast<int>(i);
+  }
+  for (std::size_t i = 0; i < kSlots; ++i) {
+    const int idx = static_cast<int>(i);
+    if (idx != currentIdx_ && idx != previousIdx_) {
+      slots_[i] = Slot{};
+      return idx;
+    }
+  }
+  if (error != nullptr) *error = "E_STORE: no free slot (active/previous pinned)";
+  return -1;
+}
+
+bool ProgramStore::Load(const std::uint8_t* data, std::size_t size, std::uint32_t* idOut,
+                        std::string* error) {
+  if (idOut != nullptr) *idOut = 0;
+  if (!initialised_) {
+    if (error != nullptr) *error = "E_STORE: not initialised";
+    return false;
+  }
+  stc::StProgram parsed;
+  std::string perr;
+  if (!stc::ParseProgramPackage(data, size, &parsed, &perr)) {
+    if (error != nullptr) *error = perr;
+    return false;
+  }
+
+  std::lock_guard<std::mutex> lock(mu_);
+  const int idx = AllocateSlot(error);
+  if (idx < 0) return false;
+  auto program = std::make_unique<Program>();
+  if (!program->LoadWithLocals(parsed.code.data(), parsed.code.size(), parsed.inputCount,
+                               parsed.outputCount, parsed.localCount, error)) {
+    return false;
+  }
+  Slot& s = slots_[static_cast<std::size_t>(idx)];
+  s.program = std::move(program);
+  s.id = nextId_++;
+  s.inputCount = parsed.inputCount;
+  s.outputCount = parsed.outputCount;
+  s.localCount = parsed.localCount;
+  s.instrCount = static_cast<std::uint32_t>(parsed.code.size());
+  s.code = parsed.code;
+  s.used = true;
+  if (!Persist(error)) {
+    s = Slot{};
+    return false;
+  }
+  if (idOut != nullptr) *idOut = s.id;
+  return true;
+}
+
+bool ProgramStore::Activate(std::uint32_t id, std::string* error) {
+  if (!initialised_) {
+    if (error != nullptr) *error = "E_STORE: not initialised";
+    return false;
+  }
+  std::lock_guard<std::mutex> lock(mu_);
+  const int idx = FindSlot(id);
+  if (idx < 0) {
+    if (error != nullptr) *error = "E_STORE: unknown program id";
+    return false;
+  }
+  if (currentIdx_ >= 0) {
+    const Slot& cur = slots_[static_cast<std::size_t>(currentIdx_)];
+    const Slot& next = slots_[static_cast<std::size_t>(idx)];
+    if (cur.inputCount != next.inputCount || cur.outputCount != next.outputCount) {
+      if (error != nullptr) *error = "E_INCOMPATIBLE: input/output count changed";
+      return false;
+    }
+  }
+  previousIdx_ = currentIdx_;
+  currentIdx_ = idx;
+  current_.store(slots_[static_cast<std::size_t>(idx)].program.get(),
+                 std::memory_order_release);
+  currentId_.store(id, std::memory_order_release);
+  previousId_.store(previousIdx_ >= 0 ? slots_[static_cast<std::size_t>(previousIdx_)].id : 0,
+                    std::memory_order_release);
+  return Persist(error);
+}
+
+bool ProgramStore::Rollback(std::string* error) {
+  if (!initialised_) {
+    if (error != nullptr) *error = "E_STORE: not initialised";
+    return false;
+  }
+  std::lock_guard<std::mutex> lock(mu_);
+  if (previousIdx_ < 0) {
+    if (error != nullptr) *error = "E_STORE: no previous program";
+    return false;
+  }
+  const int target = previousIdx_;
+  previousIdx_ = currentIdx_;
+  currentIdx_ = target;
+  current_.store(slots_[static_cast<std::size_t>(target)].program.get(),
+                 std::memory_order_release);
+  currentId_.store(slots_[static_cast<std::size_t>(target)].id, std::memory_order_release);
+  previousId_.store(slots_[static_cast<std::size_t>(previousIdx_)].id, std::memory_order_release);
+  return Persist(error);
+}
+
+std::vector<ProgramStore::Info> ProgramStore::List() const {
+  std::lock_guard<std::mutex> lock(mu_);
+  std::vector<Info> out;
+  for (std::size_t i = 0; i < kSlots; ++i) {
+    if (!slots_[i].used) continue;
+    Info info;
+    info.id = slots_[i].id;
+    info.inputCount = slots_[i].inputCount;
+    info.outputCount = slots_[i].outputCount;
+    info.instrCount = slots_[i].instrCount;
+    info.active = (static_cast<int>(i) == currentIdx_);
+    info.previous = (static_cast<int>(i) == previousIdx_);
+    out.push_back(info);
+  }
+  return out;
+}
+
+
+bool ProgramStore::SetBindings(std::uint32_t id, const std::vector<std::string>& inputs,
+                               const std::vector<std::string>& outputs, std::string* error) {
+  std::lock_guard<std::mutex> lock(mu_);
+  const int idx = FindSlot(id);
+  if (idx < 0) {
+    if (error != nullptr) *error = "E_STORE: unknown program id";
+    return false;
+  }
+  Slot& s = slots_[static_cast<std::size_t>(idx)];
+  if (inputs.size() != s.inputCount || outputs.size() != s.outputCount) {
+    if (error != nullptr) *error = "E_STORE: binding size mismatch";
+    return false;
+  }
+  s.inputBindings = inputs;
+  s.outputBindings = outputs;
+  return true;
+}
+
+bool ProgramStore::Bindings(std::uint32_t id, std::vector<std::string>* inputs,
+                            std::vector<std::string>* outputs) const {
+  std::lock_guard<std::mutex> lock(mu_);
+  const int idx = FindSlot(id);
+  if (idx < 0) return false;
+  const Slot& s = slots_[static_cast<std::size_t>(idx)];
+  if (inputs != nullptr) *inputs = s.inputBindings;
+  if (outputs != nullptr) *outputs = s.outputBindings;
+  return true;
+}
+
+}  // namespace ctrl
+}  // namespace nexus

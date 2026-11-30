@@ -1,0 +1,38 @@
+name: engineering-station-build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'engineering-station/**'
+      - '.github/workflows/engineering-station-build.yml'
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf build-essential
+      - name: Install frontend deps
+        working-directory: engineering-station
+        run: npm ci
+      - name: Build Tauri bundle
+        working-directory: engineering-station
+        run: npm run tauri build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexus-dcs-engineering-${{ matrix.platform }}
+          path: engineering-station/src-tauri/target/release/bundle/**

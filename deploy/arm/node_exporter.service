@@ -1,0 +1,37 @@
+[Unit]
+Description=Prometheus node_exporter (host metrics for NexusScada disk/OOM alerts)
+# B3-5(2026-10-09 整改工单):alerts.yml 的 NodeDiskNearlyFull 依赖
+# node_filesystem_*;另补 OOM/负载/CPU 三类 manager 进程内看不到的主机信号。
+# 部署说明见 deploy/monitoring/node-exporter.md。
+#
+# 安全前提:node_exporter **没有认证**。本单元强制只绑回环
+# (--web.listen-address=127.0.0.1:9100)。远程 Prometheus 请走 SSH 隧道,
+# 与 manager /metrics 的 Bearer 认证同一套路(见 deploy/monitoring/prometheus.yml
+# 顶部说明)。绝不要改成 0.0.0.0 —— 那等于把主机清单与进程信息交给全网。
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Debian/Ubuntu 包创建的系统用户;若用手工分发请先
+#   useradd --system --no-create-home --shell /usr/sbin/nologin node_exporter
+User=node_exporter
+Group=node_exporter
+ExecStart=/usr/bin/prometheus-node-exporter \
+  --web.listen-address=127.0.0.1:9100 \
+  --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+|var/lib/containerd/.+)($|/) \
+  --collector.filesystem.fs-types-exclude=^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tracefs)$
+Restart=always
+RestartSec=5
+# node_exporter 只读,不需要任何提权。
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+# /proc 与 /sys 仍需可读(采集器依赖);它们在 ProtectSystem=strict 下本就是只读。
+SyslogIdentifier=node_exporter
+
+[Install]
+WantedBy=multi-user.target

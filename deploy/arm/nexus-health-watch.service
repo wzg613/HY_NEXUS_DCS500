@@ -1,0 +1,24 @@
+[Unit]
+Description=NexusScada data-plane health watch (poll /healthz, restart wedged node services)
+# B3-2(2026-10-09 整改工单)。为什么是外部看护而不是 Type=notify:
+#   * nexus-manager.service(Go)自己发 sd_notify,已用 Type=notify + WatchdogSec;
+#   * nexus-gateway/nexus-static 是 Node 20,而 Node 的 dgram 不支持 unix
+#     domain socket(https://github.com/nodejs/node/issues/29339),进程内
+#     sd_notify 无法实现。用子进程 systemd-notify 兜底会让一次 fork 失败
+#     就判死整个网关(画面全断),假阳性代价过高。
+# 因此这三个 Node 单元保持 Type=simple + Restart=always,由本 oneshot 服务
+# (配 nexus-health-watch.timer 每分钟)轮询它们的 /healthz,连续 3 次失败后
+# systemctl restart。判据是"能服务",覆盖了 Restart=always 抓不到的
+# "进程在、事件循环僵死"。
+After=network-online.target nexus-manager.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# 需要 root 才能 restart 其他单元。脚本以 root 安装到 /usr/local/lib/nexus/
+# (root:root 0755),不从部署用户家目录执行。
+ExecStart=/usr/local/lib/nexus/nexus-health-watch.sh
+Environment=NEXUS_HEALTH_FAIL_THRESHOLD=3
+Environment=NEXUS_HEALTH_TIMEOUT_S=5
+Environment=NEXUS_HEALTH_STATE_DIR=/run/nexus-health-watch
+SyslogIdentifier=nexus-health-watch

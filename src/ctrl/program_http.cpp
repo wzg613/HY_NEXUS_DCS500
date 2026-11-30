@@ -1,0 +1,308 @@
+#include "program_http.h"
+
+#include "stc/program_package.h"
+
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <cctype>
+#include <cerrno>
+#include <cstring>
+#include <sstream>
+#include <string>
+
+namespace nexus {
+namespace ctrl {
+namespace {
+
+std::string JsonError(const std::string& code, const std::string& message) {
+  return "{\"error\":{\"code\":\"" + code + "\",\"message\":\"" + message + "\"}}";
+}
+
+bool ParseIdBody(const std::string& body, std::uint32_t* id) {
+  const std::size_t k = body.find("\"id\"");
+  if (k == std::string::npos) return false;
+  const std::size_t colon = body.find(':', k);
+  if (colon == std::string::npos) return false;
+  std::size_t i = colon + 1;
+  while (i < body.size() && (body[i] == ' ' || body[i] == '"')) ++i;
+  std::uint32_t v = 0;
+  bool any = false;
+  while (i < body.size() && body[i] >= '0' && body[i] <= '9') {
+    v = v * 10 + static_cast<std::uint32_t>(body[i] - '0');
+    ++i;
+    any = true;
+  }
+  if (!any) return false;
+  *id = v;
+  return true;
+}
+
+bool ParseStringArray(const std::string& body, const std::string& key,
+                      std::vector<std::string>* out) {
+  const std::size_t k = body.find("\"" + key + "\"");
+  if (k == std::string::npos) return false;
+  const std::size_t lb = body.find('[', k);
+  const std::size_t rb = body.find(']', lb == std::string::npos ? k : lb);
+  if (lb == std::string::npos || rb == std::string::npos || rb < lb) return false;
+  out->clear();
+  std::size_t i = lb + 1;
+  while (i < rb) {
+    while (i < rb && body[i] != '"') ++i;
+    if (i >= rb) break;
+    const std::size_t end = body.find('"', i + 1);
+    if (end == std::string::npos || end > rb) return false;
+    out->push_back(body.substr(i + 1, end - i - 1));
+    i = end + 1;
+  }
+  return true;
+}
+
+std::string StateJson(const ProgramStore& store) {
+  std::ostringstream os;
+  os << "{\"active\":" << store.CurrentId() << ",\"previous\":" << store.PreviousId()
+     << ",\"slots\":[";
+  const auto infos = store.List();
+  for (std::size_t i = 0; i < infos.size(); ++i) {
+    const auto& s = infos[i];
+    if (i != 0) os << ',';
+    os << "{\"id\":" << s.id << ",\"input\":" << s.inputCount << ",\"output\":"
+       << s.outputCount << ",\"instr\":" << s.instrCount
+       << ",\"active\":" << (s.active ? "true" : "false")
+       << ",\"previous\":" << (s.previous ? "true" : "false") << '}';
+  }
+  os << "]}";
+  return os.str();
+}
+
+}  // namespace
+
+HttpReply ProgramHttpServer::Handle(const std::string& method, const std::string& path,
+                                    const std::string& body, const std::string& token) const {
+  HttpReply r;
+  if (!token_.empty() && token != token_) {
+    r.status = 401;
+    r.body = JsonError("E_FORBIDDEN", "bad controller token");
+    return r;
+  }
+  if (store_ == nullptr) {
+    r.status = 503;
+    r.body = JsonError("E_STORE", "program store not ready");
+    return r;
+  }
+
+  if (method == "GET" && path == "/ctrl/program/state") {
+    r.status = 200;
+    r.body = StateJson(*store_);
+    return r;
+  }
+
+  if (method == "POST" && path == "/ctrl/program/load") {
+    stc::StProgram parsed;
+    std::string perr;
+    if (!stc::ParseProgramPackage(reinterpret_cast<const std::uint8_t*>(body.data()), body.size(),
+                                  &parsed, &perr)) {
+      r.status = 400;
+      r.body = JsonError("E_PACKAGE", perr);
+      return r;
+    }
+    std::uint32_t id = 0;
+    std::string lerr;
+    if (!store_->Load(reinterpret_cast<const std::uint8_t*>(body.data()), body.size(), &id,
+                      &lerr)) {
+      r.status = 400;
+      r.body = JsonError("E_PACKAGE", lerr);
+      return r;
+    }
+    r.status = 200;
+    std::ostringstream os;
+    os << "{\"id\":" << id << ",\"input\":" << parsed.inputCount << ",\"output\":"
+       << parsed.outputCount << ",\"local\":" << parsed.localCount << ",\"instr\":"
+       << parsed.code.size() << '}';
+    r.body = os.str();
+    return r;
+  }
+
+  if (method == "POST" && path == "/ctrl/program/activate") {
+    std::uint32_t id = 0;
+    if (!ParseIdBody(body, &id)) {
+      r.status = 400;
+      r.body = JsonError("E_PACKAGE", "missing id");
+      return r;
+    }
+    std::string err;
+    if (!store_->Activate(id, &err)) {
+      r.status = 409;
+      const std::string code = err.rfind("E_INCOMPATIBLE", 0) == 0 ? "E_INCOMPATIBLE" : "E_STORE";
+      r.body = JsonError(code, err);
+      return r;
+    }
+    r.status = 200;
+    std::ostringstream os;
+    os << "{\"active\":" << store_->CurrentId() << ",\"previous\":" << store_->PreviousId() << '}';
+    r.body = os.str();
+    return r;
+  }
+
+  if (method == "POST" && path == "/ctrl/program/bindings") {
+    std::uint32_t id = 0;
+    if (!ParseIdBody(body, &id)) {
+      r.status = 400;
+      r.body = JsonError("E_BINDING", "missing id");
+      return r;
+    }
+    std::vector<std::string> ins, outs;
+    if (!ParseStringArray(body, "inputs", &ins) || !ParseStringArray(body, "outputs", &outs)) {
+      r.status = 400;
+      r.body = JsonError("E_BINDING", "inputs/outputs required");
+      return r;
+    }
+    std::string err;
+    if (!store_->SetBindings(id, ins, outs, &err)) {
+      r.status = 400;
+      r.body = JsonError("E_BINDING", err);
+      return r;
+    }
+    r.status = 200;
+    r.body = "{\"ok\":true}";
+    return r;
+  }
+
+  if (method == "POST" && path == "/ctrl/program/rollback") {
+    std::string err;
+    if (!store_->Rollback(&err)) {
+      r.status = 409;
+      r.body = JsonError("E_NO_PREVIOUS", err);
+      return r;
+    }
+    r.status = 200;
+    std::ostringstream os;
+    os << "{\"active\":" << store_->CurrentId() << ",\"previous\":" << store_->PreviousId() << '}';
+    r.body = os.str();
+    return r;
+  }
+
+  r.status = 404;
+  r.body = JsonError("E_NOT_FOUND", "unknown endpoint");
+  return r;
+}
+
+bool ProgramHttpServer::Start(std::uint16_t port, std::string* error) {
+  if (running_.load()) {
+    if (error != nullptr) *error = "already running";
+    return false;
+  }
+  listenFd_ = ::socket(AF_INET, SOCK_STREAM, 0);
+  if (listenFd_ < 0) {
+    if (error != nullptr) *error = std::string("socket: ") + std::strerror(errno);
+    return false;
+  }
+  int one = 1;
+  ::setsockopt(listenFd_, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_addr.s_addr = htonl(INADDR_ANY);
+  addr.sin_port = htons(port);
+  if (::bind(listenFd_, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
+    if (error != nullptr) *error = std::string("bind: ") + std::strerror(errno);
+    ::close(listenFd_);
+    listenFd_ = -1;
+    return false;
+  }
+  socklen_t len = sizeof(addr);
+  ::getsockname(listenFd_, reinterpret_cast<sockaddr*>(&addr), &len);
+  port_ = ntohs(addr.sin_port);
+  if (::listen(listenFd_, 8) != 0) {
+    if (error != nullptr) *error = std::string("listen: ") + std::strerror(errno);
+    ::close(listenFd_);
+    listenFd_ = -1;
+    return false;
+  }
+  running_.store(true);
+  thread_ = std::thread(&ProgramHttpServer::Loop, this);
+  return true;
+}
+
+void ProgramHttpServer::Stop() {
+  if (!running_.exchange(false)) return;
+  if (listenFd_ >= 0) {
+    ::shutdown(listenFd_, SHUT_RDWR);
+    ::close(listenFd_);
+    listenFd_ = -1;
+  }
+  if (thread_.joinable()) thread_.join();
+}
+
+void ProgramHttpServer::Loop() {
+  while (running_.load()) {
+    const int fd = ::accept(listenFd_, nullptr, nullptr);
+    if (fd < 0) {
+      if (!running_.load()) break;
+      continue;
+    }
+    ServeConn(fd);
+    ::close(fd);
+  }
+}
+
+void ProgramHttpServer::ServeConn(int fd) {
+  std::string buf;
+  char tmp[4096];
+  std::size_t headerEnd = std::string::npos;
+  while ((headerEnd = buf.find("\r\n\r\n")) == std::string::npos) {
+    const ssize_t n = ::recv(fd, tmp, sizeof(tmp), 0);
+    if (n <= 0) return;
+    buf.append(tmp, static_cast<std::size_t>(n));
+    if (buf.size() > 256 * 1024) return;
+  }
+  const std::string head = buf.substr(0, headerEnd);
+  const std::string rest = buf.substr(headerEnd + 4);
+
+  std::istringstream hs(head);
+  std::string method, path, version;
+  hs >> method >> path >> version;
+
+  std::string token;
+  std::size_t contentLength = 0;
+  std::string line;
+  std::getline(hs, line);  // 请求行剩余
+  while (std::getline(hs, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    const std::size_t c = line.find(':');
+    if (c == std::string::npos) continue;
+    std::string name = line.substr(0, c);
+    std::string value = line.substr(c + 1);
+    while (!value.empty() && value.front() == ' ') value.erase(value.begin());
+    for (char& ch : name) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    if (name == "content-length") contentLength = static_cast<std::size_t>(std::stoul(value));
+    if (name == "x-nexus-ctrl-token") token = value;
+  }
+
+  std::string body = rest;
+  while (body.size() < contentLength) {
+    const ssize_t n = ::recv(fd, tmp, sizeof(tmp), 0);
+    if (n <= 0) break;
+    body.append(tmp, static_cast<std::size_t>(n));
+  }
+  if (body.size() > contentLength) body.resize(contentLength);
+
+  const HttpReply reply = Handle(method, path, body, token);
+  std::ostringstream os;
+  os << "HTTP/1.1 " << reply.status << " OK\r\n"
+     << "Content-Type: application/json\r\n"
+     << "Content-Length: " << reply.body.size() << "\r\n"
+     << "Connection: close\r\n\r\n"
+     << reply.body;
+  const std::string out = os.str();
+  std::size_t sent = 0;
+  while (sent < out.size()) {
+    const ssize_t n = ::send(fd, out.data() + sent, out.size() - sent, MSG_NOSIGNAL);
+    if (n <= 0) break;
+    sent += static_cast<std::size_t>(n);
+  }
+}
+
+}  // namespace ctrl
+}  // namespace nexus

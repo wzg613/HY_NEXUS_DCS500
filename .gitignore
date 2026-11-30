@@ -1,0 +1,149 @@
+node_modules/
+dist/
+build/
+# 其它构建目录(实测:build-docker 曾以 50MB 未跟踪状态待入库 —— 只写 build/ 不够)
+build-*/
+.angular/
+src/manager/lib/
+*.log
+*.tmp
+projects/*/resources/
+projects/*/plc-state/
+projects/*/config-history/
+projects/*/archive/
+snapshot-bash*
+projects/*/history.json.journal
+projects/*/alarm-events.jsonl
+projects/*/script.log
+projects/*/history.db
+
+# ---- Runtime state (device deployments must never be committed) ----
+# Credentials, historian records, alarm/audit state and SoftPLC memory are
+# produced by a running plant instance. They were previously tracked, which
+# both leaked password hashes and let one node's runtime data overwrite
+# another's on checkout. Kept on disk, excluded from git.
+/users.json
+/history.json
+/ha.json
+/alarm-rules.json
+/alarm-events.jsonl
+/ack-state.json
+/northbound.json
+/internal-vars.json
+/scripts.json
+/plc-programs.json
+# The manager writes these relative to its own working directory (src/manager).
+src/manager/users.json
+src/manager/history.json
+src/manager/ha.json
+# Historian/alarm/SoftPLC state inside project directories. Per-project
+# config.json and resources/ stay tracked: they are authored configuration.
+projects/*/history.json
+projects/*/history.json.journal
+projects/*/alarm-events.jsonl
+projects/*/ack-state.json
+projects/*/alarm-rules.json
+projects/*/scripts.json
+projects/*/plc-programs.json
+projects/*/notify.json
+projects/*/sms.json
+projects/*/script.log
+src/manager/api/projects/*/history.json
+src/manager/api/projects/*/history.json.journal
+src/manager/api/projects/*/alarm-events.jsonl
+src/manager/api/projects/*/ack-state.json
+src/manager/api/projects/*/script.log
+
+# ---- Additional runtime state / build artifacts (workspace hygiene 2026-09-14) ----
+# Credential and runtime backups must never be committable.
+/users.json.bak
+/ha.json.bak
+/config.json
+/history.json.journal
+*.json.bak
+# Project-scoped runtime state that those projects' own .gitignore entries miss.
+projects/*/northbound.json
+# B1-6 独立审计存储:按天分文件的 append-only 审计证据,属运行态数据。
+projects/*/audit/
+/audit/
+src/manager/api/audit/
+src/manager/api/projects/*/audit/
+projects/*/shelve-state.json
+projects/*/alarm-rules.json.bak
+projects/*/history.json.bak
+projects/*/plc-programs.json.bak
+projects/*/scripts.json.bak
+src/manager/api/shelve-state.json
+src/manager/api/projects/*/shelve-state.json
+src/manager/api/projects/*/shelve-state.json.bak
+src/manager/api/projects/*/config-history/
+src/manager/api/projects/*/history.json.bak
+src/manager/api/projects/*/plc-programs.json
+src/manager/api/projects/*/plc-programs.json.bak
+src/manager/api/history.json
+# Local C++ static-library backups (large, rebuildable).
+src/manager/lib.bak-*/
+
+# 部署暂存二进制(由 deploy/deploy-manager.sh 产出)
+/nexus-manager.new
+# 源码树内的本地构建二进制(部署权威在 ~/nexus-deploy/bin)
+/src/manager/nexus-manager
+/src/manager/nexus-license
+# 出厂发布构建产物(deploy/build-release.sh 产出,可随时重建)
+/release/
+# 授权运行文件(license.json=已导入许可,license-state.json=时钟回拨检测基准)
+/license.json
+/license.json.bak
+/license-state.json
+/license-state.json.bak
+
+# 会话/规划产物(非交付物)
+.zcode/plans/
+
+# 覆盖率产物(CI 与 run-ci.sh 生成)
+**/coverage.out
+**/cobertura.xml
+src/web/frontend/coverage/
+src/manager/coverage.out
+
+# 设备级运行时状态(display.go 在运行时写入;不属于源码/配置交付物)
+/display.json
+
+# 运行时/测试产生的历史归档(测试直接写包目录与真实项目目录 —— 见修复报告 §5-18 测试隔离)
+/src/manager/api/archive/
+/projects/*/backup/
+
+# Python 字节码缓存(2026-10-11 审计:曾有两个 .pyc 被误提交)
+__pycache__/
+*.pyc
+
+# 用户凭据库不入库(2026-10-12 审计:弱种子哈希+随代码同步有覆盖设备侧轮换的风险面)
+src/manager/api/users.json
+src/manager/api/users.json.bak
+
+# 备份/演练产物(backup.sh / recovery-drill.sh:体积大、可重建,绝不该入库)
+*.tar.gz
+*.tar.gz.enc
+*.tar.gz.sha256
+
+# ---- 其它构建/工具产物变体（第 181 轮**穷举探针**发现;均已确认无已跟踪文件命中）----
+cmake-build-*/
+/out/
+*.orig
+*.rej
+*.swp
+*~
+*.o
+*.a
+*.so
+*.gcda
+*.gcno
+/coverage/
+.pytest_cache/
+.idea/
+.vscode/
+src/manager/cmd/nexus-manager/nexus-manager
+
+# 运行时历史 journal 数据(不得入库)
+projects/*/history.json.journal.d/
+projects/*/history.json.journal.d.bak/

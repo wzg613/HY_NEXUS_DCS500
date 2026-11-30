@@ -1,0 +1,42 @@
+[Unit]
+Description=NexusScada manager (REST + CGO core)
+# B3-1(2026-10-09 整改工单):时间同步强制。历史天文件时标、报警 SOE、OPC UA/
+# MQTT 时标、许可 lastSeen 回拨检测全部依赖墙上时钟;无 RTC 的 ARM 板冷启动会
+# 回到 1970。注意:time-sync.target 只有在 systemd-time-wait-sync.service 被
+# enable 时才真正等到首次同步完成(否则它只表示"同步服务已启动"):
+#   systemctl enable --now systemd-time-wait-sync.service
+# 部署期硬校验见 deploy/scripts/verify-time-sync.sh(deploy-arm.sh verify 步调用)。
+After=network-online.target time-sync.target
+Wants=network-online.target time-sync.target
+
+[Service]
+LimitNOFILE=65536
+# B3-2:Type=notify + WatchdogSec —— 管理面主循环持有 sd_notify(WATCHDOG=1)
+# 心跳(见 src/manager/internal/sdnotify);SIGSTOP 主循环超过一个看门狗周期
+# 即被 systemd 判定僵死并 Restart=always 拉起。TimeoutStartSec 覆盖启动期
+# (项目加载 + C++ 引擎/CGO 初始化),给足窗口避免误杀。
+Type=notify
+NotifyAccess=main
+WatchdogSec=30
+TimeoutStartSec=90
+TimeoutStopSec=30
+User=@ARM_USER@
+WorkingDirectory=@ARM_HOME@/NexusScada
+EnvironmentFile=@ARM_HOME@/nexus-deploy/nexus.env
+Environment=NEXUS_AUTH_ENABLED=1
+Environment=NEXUS_HISTORY_BACKEND=journal
+# R-05(整改 2026-11-22):交付到设备的 manager **必须**带授权公钥。
+# 缺公钥时在启动阶段直接失败(而不是 status=disabled 让点数/功能包限制整体旁路)。
+# 开发/演示镜像可显式 NEXUS_ALLOW_UNLICENSED=1 覆盖,但禁止用于现场。
+Environment=NEXUS_REQUIRE_LICENSE=1
+# 免登录控制台(auto-login)默认关闭(2026-09-22 审计)。kiosk 大屏不受
+# 影响(走 /runtime-kiosk-auth.js 真实凭据);仅在需要"loginonstart=false
+# 时 PC 控制台也免登录"的部署里,于 nexus.env 写入
+# NEXUS_ALLOW_AUTO_LOGIN=1。
+ExecStart=@ARM_HOME@/nexus-deploy/bin/nexus-manager
+Restart=always
+RestartSec=3
+SuccessExitStatus=143
+
+[Install]
+WantedBy=multi-user.target

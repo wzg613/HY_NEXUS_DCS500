@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.npm-cache/
+.npm-logs/
+src-tauri/target/
+*.log
+*.tsbuildinfo
+server/bin/
+server/.data/
+server/.gocache/
+server/.gopath/
+server/ctrl-programs.json
+server/.data

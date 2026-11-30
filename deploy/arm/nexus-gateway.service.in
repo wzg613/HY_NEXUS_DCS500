@@ -1,0 +1,34 @@
+[Unit]
+Description=NexusScada WebSocket gateway (wss 8090)
+# B3-1:等时间同步目标(见 nexus-manager.service.in 的说明)。
+# B3-2:网关是操作员画面到实时数据的唯一通道。活性看护=外部
+# nexus-health-watch.timer(每分钟 GET /healthz,连续 3 败 restart)。
+# 审计(2026-10-11)修 P0:本单元曾被写成 Type=notify + WatchdogSec=30,
+# 但 Node 20 无法进程内发 sd_notify(dgram 不支持 AF_UNIX,仓库也不存在
+# 注释里引用的 sdnotify.js)—— 部署即 30s 启动超时被杀、Restart=always
+# 无限重启,操作员画面全断。Node 侧活性由 /healthz + health-watch 承担,
+# 单元回归 Type=simple;manager(Go,有进程内 sd_notify)保持 Type=notify。
+After=network-online.target time-sync.target nexus-manager.service
+Wants=time-sync.target
+
+[Service]
+LimitNOFILE=65536
+Type=simple
+TimeoutStartSec=30
+User=@ARM_USER@
+WorkingDirectory=@ARM_HOME@/NexusScada
+EnvironmentFile=@ARM_HOME@/nexus-deploy/nexus.env
+Environment=NEXUS_API_TARGET=http://127.0.0.1:8080
+# ⚠ NEXUS_WS_BIND **必须**在 nexus.env 里显式给出(默认 127.0.0.1 ⇒ 局域网连不上,
+# 控制台会一直显示"与服务器连接已断开"✗)。deploy-arm.sh 会写入 0.0.0.0(回环+局域网都通)✅。
+# ⚠ 另需在 nexus.env 设 NEXUS_WS_CA=<certs/nexus.crt>:静态服务器→网关是 **wss**,
+# 网关自签证书若不被信任 ⇒ `self-signed certificate` ⇒ `/ws` 卡死 ⇒ 同样显示红条 ⚠。
+Environment=NEXUS_WEB_PORT=8090
+Environment=NEXUS_TLS_CERT=@ARM_HOME@/nexus-deploy/certs/nexus.crt
+Environment=NEXUS_TLS_KEY=@ARM_HOME@/nexus-deploy/certs/nexus.key
+ExecStart=@ARM_HOME@/toolchain/node20/bin/node @ARM_HOME@/NexusScada/src/web/backend/app.js
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

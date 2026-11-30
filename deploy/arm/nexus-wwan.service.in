@@ -1,0 +1,14 @@
+[Unit]
+Description=NexusScada 4G dialer (quectel-CM for EC25/EC20)
+After=ModemManager.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/quectel-CM
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

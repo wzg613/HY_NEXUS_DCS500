@@ -1,0 +1,33 @@
+# Build outputs/dependency trees are recreated by the multi-stage build.
+build/
+dist/
+node_modules/
+.git/
+*.log
+src/manager/lib/
+
+# Runtime state may contain credentials, operator data, and historian records.
+# Keep these paths precise: config.json and shipped example/default project
+# configuration remain in the build context.
+/users.json
+/history.json
+/projects/*/users.json
+/projects/*/history.json
+/src/manager/users.json
+/src/manager/history.json
+/src/manager/api/users.json
+/src/manager/api/history.json
+/src/manager/api/projects/*/users.json
+/src/manager/api/projects/*/history.json
+/src/manager/api/projects/*/archive/
+/src/manager/api/projects/*/config-history/
+/src/manager/api/projects/*/plc-state/
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+!*.example.key
+!*.example.pem
+!**/*.example.key
+!**/*.example.pem

@@ -1,0 +1,5 @@
+[Match]
+Driver=qmi_wwan_q
+
+[Link]
+Name=wwan0

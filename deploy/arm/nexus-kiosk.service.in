@@ -1,0 +1,20 @@
+[Unit]
+Description=NexusScada kiosk (fullscreen operator runtime on the local display)
+# B3-1:kiosk 通过 https 拉取 8081/8082,证书有效期校验依赖正确的墙上时钟——
+# 无 RTC 设备回拨到 1970 会让 TLS 直接失败(net::ERR_CERT_DATE_INVALID)。
+After=nexus-static@8082.service nexus-manager.service multi-user.target time-sync.target
+Wants=time-sync.target
+Conflicts=getty@tty7.service
+
+[Service]
+Type=simple
+User=root
+# B3-2:ExecStart 是拉起 chromium 的 shell(不用 Type=notify,避免无收件方时
+# TimeoutStartSec 误杀)。显式给足启动窗口并保持 Restart=always。
+TimeoutStartSec=60
+ExecStart=@ARM_HOME@/nexus-deploy/kiosk/start-kiosk.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

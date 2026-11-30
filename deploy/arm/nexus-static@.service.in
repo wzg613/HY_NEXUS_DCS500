@@ -1,0 +1,27 @@
+[Unit]
+Description=NexusScada static web (port %i)
+# B3-1:等时间同步目标。B3-2:静态服务是操作员/编辑器的入口,活性看护=
+# 外部 nexus-health-watch.timer(GET /healthz,连续 3 败 restart)。
+# 审计(2026-10-11)修 P0:Type=notify + WatchdogSec 在 Node 20 上无法满足
+# (进程内发不了 sd_notify,注释引用的 sdnotify.js 不存在)——部署即启动
+# 超时被杀、无限重启。回归 Type=simple,活性由 /healthz + health-watch 承担。
+After=network-online.target time-sync.target nexus-manager.service
+Wants=time-sync.target
+
+[Service]
+LimitNOFILE=65536
+Type=simple
+TimeoutStartSec=30
+User=@ARM_USER@
+WorkingDirectory=@ARM_HOME@/NexusScada
+Environment=NEXUS_WEB_PORT=%i
+Environment=NEXUS_WEB_ROOT=@ARM_HOME@/NexusScada/src/web/frontend/dist/nexus-scada-frontend/browser
+EnvironmentFile=@ARM_HOME@/nexus-deploy/nexus.env
+Environment=NEXUS_TLS_CERT=@ARM_HOME@/nexus-deploy/certs/nexus.crt
+Environment=NEXUS_TLS_KEY=@ARM_HOME@/nexus-deploy/certs/nexus.key
+ExecStart=@ARM_HOME@/toolchain/node20/bin/node @ARM_HOME@/NexusScada/src/web/backend/static-server.js
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

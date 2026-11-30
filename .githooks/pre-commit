@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Nexus DCS pre-commit：禁止把密钥/大文件/构建产物带进仓库。
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+fail=0
+
+while IFS= read -r f; do
+  case "$f" in
+    */node_modules/*|node_modules/*|*/dist/*|engineering-station/server/bin/*|\
+    engineering-station/server/.data/*|engineering-station/server/.gocache/*|\
+    engineering-station/server/.gopath/*|*/target/*|\
+    *.pem|*.key|*.p12|*.pfx|*.secrets*|*/.env|.env|*.tsbuildinfo)
+      echo "[pre-commit] 禁止提交: $f" >&2
+      fail=1
+      ;;
+  esac
+done < <(git diff --cached --name-only --diff-filter=ACM)
+
+while IFS= read -r f; do
+  [ -f "$f" ] || continue
+  size=$(stat -c '%s' "$f" 2>/dev/null || echo 0)
+  if [ "$size" -gt 5242880 ]; then
+    echo "[pre-commit] 文件过大（>5MB）: $f" >&2
+    fail=1
+  fi
+done < <(git diff --cached --name-only --diff-filter=ACM)
+
+if git diff --cached -U0 --diff-filter=ACM | grep -Eq \
+  'BEGIN (RSA|OPENSSH|EC|DSA) PRIVATE KEY|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|NEXUS_API_TOKEN=[A-Za-z0-9_-]{16,}'; then
+  echo "[pre-commit] 检测到疑似密钥/令牌，请移除后重试" >&2
+  fail=1
+fi
+
+if [ "$fail" -ne 0 ]; then
+  echo "[pre-commit] 检查未通过" >&2
+  exit 1
+fi
+echo "[pre-commit] OK"
