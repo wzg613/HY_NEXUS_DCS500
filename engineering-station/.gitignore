@@ -11,3 +11,5 @@ server/.gocache/
 server/.gopath/
 server/ctrl-programs.json
 server/.data
+.node20/
+.node20.tar.xz
