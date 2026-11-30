@@ -4,10 +4,6 @@ version = "0.1.0"
 description = "Nexus DCS Engineering Station"
 edition = "2021"
 
-[lib]
-name = "nexus_dcs_engineering_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
-
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
