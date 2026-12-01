@@ -2,14 +2,15 @@ package server
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
+
+	"nexus-dcs/compiler"
 )
 
 // rewriteBody 用变量表重建 POU 的 VAR 段，保留头/尾与语句。
 func rewriteBody(body string, vars []Variable) string {
 	head, stmts, tail := splitPou(body)
-	var input, output, inout, local []Variable
+	var input, output, inout, local, retained []Variable
 	for _, v := range vars {
 		switch v.Scope {
 		case "VAR_INPUT":
@@ -19,7 +20,11 @@ func rewriteBody(body string, vars []Variable) string {
 		case "VAR_IN_OUT":
 			inout = append(inout, v)
 		default:
-			local = append(local, v)
+			if v.Retain {
+				retained = append(retained, v)
+			} else {
+				local = append(local, v)
+			}
 		}
 	}
 	var b strings.Builder
@@ -40,13 +45,20 @@ func rewriteBody(body string, vars []Variable) string {
 				b.WriteString(" := ")
 				b.WriteString(v.Init)
 			}
-			b.WriteString(";\n")
+			b.WriteString(";")
+			if v.Comment != "" {
+				b.WriteString(" (* ")
+				b.WriteString(v.Comment)
+				b.WriteString(" *)")
+			}
+			b.WriteString("\n")
 		}
 		b.WriteString("END_VAR\n")
 	}
 	writeBlock("VAR_INPUT", input)
 	writeBlock("VAR_OUTPUT", output)
 	writeBlock("VAR_IN_OUT", inout)
+	writeBlock("VAR RETAIN", retained)
 	writeBlock("VAR", local)
 	for _, s := range stmts {
 		b.WriteString(s)
@@ -102,6 +114,12 @@ func (s *Store) UpdateVariables(pouID string, vars []Variable) (Pou, []Variable,
 	if err := s.syncDecls(p); err != nil {
 		return Pou{}, nil, err
 	}
+	if len(vars) > 0 {
+		for _, v := range vars {
+			_, _ = s.db.Exec(`UPDATE variables SET init=?, retain=?, comment=? WHERE pou_id=? AND name=?`,
+				v.Init, boolInt(v.Retain), v.Comment, p.ID, v.Name)
+		}
+	}
 	list, err := s.ListVariables(p.ID)
 	return p, list, err
 }
@@ -118,33 +136,20 @@ func (s *Store) References(projectID, name string) ([]Reference, error) {
 	if err != nil {
 		return nil, err
 	}
-	re := regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`)
 	out := []Reference{}
 	for _, p := range pous {
-		inVar := false
-		for i, line := range strings.Split(p.Body, "\n") {
-			t := strings.TrimSpace(line)
-			if inVar {
-				if strings.HasPrefix(t, "END_VAR") {
-					inVar = false
-				}
-				continue
-			}
-			if t == "VAR" || strings.HasPrefix(t, "VAR_") {
-				if !strings.Contains(t, "END_VAR") {
-					inVar = true
-				}
-				continue
-			}
-			if strings.HasPrefix(t, "PROGRAM") || strings.HasPrefix(t, "FUNCTION") {
-				continue
-			}
-			if re.MatchString(line) {
-				out = append(out, Reference{PouID: p.ID, PouName: p.Name, Line: i + 1, Text: strings.TrimSpace(line)})
-			}
+		for _, r := range compiler.ScanReferences(p.Body, name) {
+			out = append(out, Reference{PouID: p.ID, PouName: p.Name, Line: r.Line, Text: r.Text})
 		}
 	}
 	return out, nil
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 var _ = fmt.Sprintf

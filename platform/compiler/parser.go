@@ -71,6 +71,13 @@ func (p *Parser) Parse() (*Pou, Diagnostics) {
 			scope = ScopeInOut
 		}
 		p.next()
+		retain := false
+		if p.tok.Text == "RETAIN" {
+			retain = true
+			p.next()
+		} else if p.tok.Text == "CONSTANT" {
+			p.next()
+		}
 		for p.tok.Kind != TokEOF && p.tok.Text != "END_VAR" {
 			if p.tok.Kind != TokIdent {
 				p.err("E_VAR", "expect variable name")
@@ -87,7 +94,25 @@ func (p *Parser) Parse() (*Pou, Diagnostics) {
 			p.next()
 			typ := p.tok.Text
 			p.next()
-			pou.Vars = append(pou.Vars, VarDecl{Name: name, Type: typ, Scope: scope})
+			init := ""
+			if p.tok.Text == ":=" {
+				p.next()
+				depth := 0
+				for p.tok.Kind != TokEOF {
+					if p.tok.Text == ";" && depth == 0 {
+						break
+					}
+					if p.tok.Text == "(" {
+						depth++
+					}
+					if p.tok.Text == ")" && depth > 0 {
+						depth--
+					}
+					init += p.tok.Text
+					p.next()
+				}
+			}
+			pou.Vars = append(pou.Vars, VarDecl{Name: name, Type: typ, Scope: scope, Init: init, Retain: retain})
 			if p.tok.Text == ";" {
 				p.next()
 			}

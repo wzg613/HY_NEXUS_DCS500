@@ -18,9 +18,11 @@ const (
 )
 
 type VarDecl struct {
-	Name  string
-	Type  string
-	Scope VarScope
+	Name   string
+	Type   string
+	Scope  VarScope
+	Init   string
+	Retain bool
 }
 
 type Expr interface{ expr() }

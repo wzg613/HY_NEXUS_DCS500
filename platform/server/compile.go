@@ -26,7 +26,7 @@ type pouResultDTO struct {
 }
 
 func toDTO(r compiler.Result) pouResultDTO {
-	out := pouResultDTO{IRCount: 0}
+	out := pouResultDTO{IRCount: 0, Diagnostics: []diagDTO{}}
 	if r.Pou != nil {
 		out.Name = r.Pou.Name
 		out.Kind = string(r.Pou.Kind)

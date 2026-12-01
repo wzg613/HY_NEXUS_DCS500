@@ -27,3 +27,13 @@ func TestCompileUnit(t *testing.T) {
 		t.Fatalf("results: %+v", rs)
 	}
 }
+
+func TestRetainInit(t *testing.T) {
+	r := Compile("PROGRAM P\nVAR RETAIN count : DINT := 2; (* c *) END_VAR\ncount := count + 1;\nEND_PROGRAM\n")
+	if r.Diagnostics.HasErrors() {
+		t.Fatalf("%v", r.Diagnostics)
+	}
+	if len(r.Pou.Vars) != 1 || !r.Pou.Vars[0].Retain || r.Pou.Vars[0].Init != "2" {
+		t.Fatalf("vars=%+v", r.Pou.Vars)
+	}
+}

@@ -106,4 +106,4 @@ button { font: inherit; }
 .fbd-var.output { border-color: #2ea04366; }
 .fbd-var small { color: var(--muted); }
 
-.platform-main { grid-template-columns: 240px minmax(0, 1fr) 260px; }
+.platform-main { grid-template-columns: 240px minmax(0, 1fr) 360px; }

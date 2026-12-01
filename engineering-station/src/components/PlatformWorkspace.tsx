@@ -223,7 +223,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
             <button className="btn" onClick={saveVariables} disabled={busy || !pou} style={{ marginBottom: 6 }}>保存变量表</button>
             {variables.length > 0 && (
               <table className="table">
-                <thead><tr><th>名称</th><th>类型</th><th>作用域</th><th></th></tr></thead>
+                <thead><tr><th>名称</th><th>类型</th><th>作用域</th><th>初值</th><th>注释</th><th>R</th><th></th></tr></thead>
                 <tbody>
                   {variables.map((v, i) => (
                     <tr key={v.id}>
@@ -240,6 +240,12 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
                           {['VAR_INPUT', 'VAR_OUTPUT', 'VAR_IN_OUT', 'VAR'].map((t) => <option key={t}>{t}</option>)}
                         </select>
                       </td>
+                      <td><input className="input" style={{ width: 50 }} value={v.init ?? ''}
+                                 onChange={(e) => patchVar(i, { init: e.target.value })} /></td>
+                      <td><input className="input" style={{ width: 70 }} value={v.comment ?? ''}
+                                 onChange={(e) => patchVar(i, { comment: e.target.value })} /></td>
+                      <td><input type="checkbox" checked={!!v.retain}
+                                 onChange={(e) => patchVar(i, { retain: e.target.checked })} /></td>
                       <td><button className="mini" onClick={() => removeVar(i)}>×</button></td>
                     </tr>
                   ))}
