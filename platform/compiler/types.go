@@ -70,6 +70,9 @@ func checkTypes(pou *Pou) Diagnostics {
 	for _, v := range pou.Vars {
 		vars[v.Name] = v.Type
 	}
+	if pou.Kind == Function && pou.Returns != "" {
+		vars[pou.Name] = pou.Returns
+	}
 	var walk func(Stmt)
 	walk = func(s Stmt) {
 		switch x := s.(type) {

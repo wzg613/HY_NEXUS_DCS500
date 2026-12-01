@@ -13,6 +13,9 @@ func lower(pou *Pou, diags Diagnostics) (*IR, Diagnostics) {
 	for _, v := range pou.Vars {
 		l.vars[v.Name] = v
 	}
+	if pou.Kind == Function && pou.Returns != "" {
+		l.vars[pou.Name] = VarDecl{Name: pou.Name, Type: pou.Returns, Scope: ScopeOutput}
+	}
 	for _, s := range pou.Stmts {
 		l.stmt(s)
 	}

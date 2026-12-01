@@ -136,8 +136,7 @@ func (p *Parser) parseStmt() Stmt {
 		p.next()
 		return nil
 	}
-	name := p.tok.Text
-	p.next()
+	name := p.parseNameRef()
 	if p.tok.Text == ":=" {
 		p.next()
 		v := p.parseExpr()
@@ -152,6 +151,21 @@ func (p *Parser) parseStmt() Stmt {
 	p.err("E_STMT", "expect ':=' after "+name)
 	p.next()
 	return nil
+}
+
+func (p *Parser) parseNameRef() string {
+	name := p.tok.Text
+	p.next()
+	for p.tok.Text == "." {
+		p.next()
+		if p.tok.Kind != TokIdent {
+			p.err("E_NAME", "expect member name")
+			break
+		}
+		name += "." + p.tok.Text
+		p.next()
+	}
+	return name
 }
 
 func (p *Parser) parseExpr() Expr { return p.parseBinary(0) }
@@ -194,8 +208,7 @@ func (p *Parser) parsePrimary() Expr {
 		_, err := strconv.ParseFloat(text, 64)
 		return &Literal{Text: text, IsInt: err == nil && !containsDot(text)}
 	case TokIdent:
-		name := p.tok.Text
-		p.next()
+		name := p.parseNameRef()
 		if p.tok.Text == "(" {
 			return p.parseCall(name)
 		}
