@@ -87,6 +87,9 @@ export class PlatformApi {
   }
   testDevice(id: string) { return this.req<{ ok: boolean; value?: number; error?: string; ms: number }>(`/devices/${id}/test`, { method: 'POST', body: '{}' }); }
   deleteDevice(id: string) { return this.req<{ ok: boolean }>(`/devices/${id}`, { method: 'DELETE' }); }
+  alarms(projectId: string) {
+    return this.req<{ alarms: { variable: string; target: string; failures: number; error: string }[] }>(`/projects/${projectId}/alarms`);
+  }
   online(projectId: string) {
     return this.req<{ ts: string; error?: string; variables: { name: string; type: string; scope: string; binding: string; value: number; ok: boolean; quality: string }[] }>(
       `/projects/${projectId}/online`);

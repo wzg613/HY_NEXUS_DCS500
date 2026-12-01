@@ -82,3 +82,10 @@ CREATE TABLE IF NOT EXISTS device_points (
   byte_order TEXT NOT NULL DEFAULT 'AB',
   word_order TEXT NOT NULL DEFAULT 'AB'
 );
+
+CREATE TABLE IF NOT EXISTS forces (
+  device_id TEXT NOT NULL,
+  point_id TEXT NOT NULL,
+  value REAL NOT NULL,
+  PRIMARY KEY (device_id, point_id)
+);

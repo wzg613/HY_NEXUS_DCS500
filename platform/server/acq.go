@@ -16,17 +16,21 @@ type AcqValue struct {
 }
 
 type Acquirer struct {
-	store    *Store
-	mu       sync.RWMutex
-	values   map[string]map[string]AcqValue
-	updated  map[string]time.Time
-	force    map[string]map[string]float64
-	writeErr map[string]string
-	stop     chan struct{}
+	store     *Store
+	mu        sync.RWMutex
+	values    map[string]map[string]AcqValue
+	updated   map[string]time.Time
+	force     map[string]map[string]float64
+	writeErr  map[string]string
+	writeFail map[string]int
+	stop      chan struct{}
 }
 
 func NewAcquirer(store *Store) *Acquirer {
-	a := &Acquirer{store: store, values: map[string]map[string]AcqValue{}, updated: map[string]time.Time{}, force: map[string]map[string]float64{}, writeErr: map[string]string{}, stop: make(chan struct{})}
+	a := &Acquirer{store: store, values: map[string]map[string]AcqValue{}, updated: map[string]time.Time{}, force: map[string]map[string]float64{}, writeErr: map[string]string{}, writeFail: map[string]int{}, stop: make(chan struct{})}
+	if f, err := store.ListForces(); err == nil {
+		a.force = f
+	}
 	go a.loop()
 	return a
 }
@@ -53,6 +57,9 @@ func (a *Acquirer) scan() {
 		points, err := a.store.ListPoints(d.ID)
 		if err != nil || len(points) == 0 {
 			continue
+		}
+		for i := range points {
+			applyDefaults(d, &points[i])
 		}
 		vals := map[string]AcqValue{}
 		host, port, ok := splitAddr(d.Address)
@@ -218,6 +225,21 @@ func (a *Acquirer) Forced(deviceID, pointID string) (float64, bool) {
 	}
 	v, ok := m[pointID]
 	return v, ok
+}
+
+func applyDefaults(d Device, p *DevicePoint) {
+	if p.ByteOrder == "" {
+		p.ByteOrder = orderOrDefault(d.ByteOrder)
+	}
+	if p.WordOrder == "" {
+		p.WordOrder = orderOrDefault(d.WordOrder)
+	}
+}
+
+func (a *Acquirer) WriteFailures(variableID string) int {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.writeFail[variableID]
 }
 
 func (a *Acquirer) WriteError(variableID string) string {

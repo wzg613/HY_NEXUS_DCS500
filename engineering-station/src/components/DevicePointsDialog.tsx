@@ -11,8 +11,8 @@ export default function DevicePointsDialog(props: { device: PlatformDevice; onCl
   const [type, setType] = useState('float32');
   const [scale, setScale] = useState('1');
   const [unit, setUnit] = useState('');
-  const [byteOrder, setByteOrder] = useState('AB');
-  const [wordOrder, setWordOrder] = useState('AB');
+  const [byteOrder, setByteOrder] = useState('');
+  const [wordOrder, setWordOrder] = useState('');
   const [writeVals, setWriteVals] = useState<Record<string, string>>({});
   const [writeMsg, setWriteMsg] = useState('');
   const [test, setTest] = useState('');
@@ -24,8 +24,8 @@ export default function DevicePointsDialog(props: { device: PlatformDevice; onCl
     catch (e) { setError((e as Error).message); }
   }
   useEffect(() => {
-    setByteOrder(props.device.byteOrder ?? 'AB');
-    setWordOrder(props.device.wordOrder ?? 'AB');
+    setByteOrder('');
+    setWordOrder('');
     load(); /* eslint-disable-next-line */
   }, [props.device.id]);
 
@@ -139,8 +139,12 @@ export default function DevicePointsDialog(props: { device: PlatformDevice; onCl
           </select>
           <input className="input" style={{ width: 60 }} placeholder="缩放" value={scale} onChange={(e) => setScale(e.target.value)} />
           <input className="input" style={{ width: 50 }} placeholder="单位" value={unit} onChange={(e) => setUnit(e.target.value)} />
-          <select className="input" value={byteOrder} onChange={(e) => setByteOrder(e.target.value)}><option>AB</option><option>BA</option></select>
-          <select className="input" value={wordOrder} onChange={(e) => setWordOrder(e.target.value)}><option>AB</option><option>BA</option></select>
+          <select className="input" value={byteOrder} onChange={(e) => setByteOrder(e.target.value)}>
+            <option value="">默认</option><option>AB</option><option>BA</option>
+          </select>
+          <select className="input" value={wordOrder} onChange={(e) => setWordOrder(e.target.value)}>
+            <option value="">默认</option><option>AB</option><option>BA</option>
+          </select>
           <button className="btn primary" onClick={add}>添加</button>
         </div>
       </div>

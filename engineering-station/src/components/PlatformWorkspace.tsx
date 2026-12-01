@@ -20,6 +20,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [refs, setRefs] = useState<{ pouName: string; line: number; text: string }[]>([]);
   const [io, setIo] = useState<IoSnapshot | null>(null);
   const [online, setOnline] = useState<Record<string, { value: number; quality: string }>>({});
+  const [alarms, setAlarms] = useState<{ variable: string; target: string; failures: number; error: string }[]>([]);
   const [pou, setPou] = useState<PlatformPou | null>(null);
   const [diags, setDiags] = useState<PlatformDiag[]>([]);
   const [pkg, setPkg] = useState('');
@@ -45,12 +46,13 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     let stop = false;
     async function tick() {
       try {
-        const [v, o] = await Promise.all([ctrlApi.io(), api.online(project!.id)]);
+        const [v, o, al] = await Promise.all([ctrlApi.io(), api.online(project!.id), api.alarms(project!.id)]);
         if (stop) return;
         setIo(v);
         const map: Record<string, { value: number; quality: string }> = {};
         for (const row of o.variables ?? []) map[row.name] = { value: row.value, quality: row.quality };
         setOnline(map);
+        setAlarms(al.alarms ?? []);
       } catch { /* 静默 */ }
     }
     tick();
@@ -278,6 +280,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
         <button className="btn" onClick={download} disabled={!pkg}>下载 .nsc</button>
         <button className="btn primary" onClick={downloadToController} disabled={!pou || busy}>下载到控制器</button>
         <span className="spacer" />
+        {alarms.length > 0 && <span style={{ color: '#e06c75' }}>报警 {alarms.length}（写控制器失败）</span>}
         {msg && <span className="muted">{msg}</span>}
         {error && <span style={{ color: '#e06c75' }}>{error}</span>}
       </div>

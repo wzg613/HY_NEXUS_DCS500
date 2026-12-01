@@ -19,6 +19,10 @@ func (a *API) forcePoint(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "E_POINT", "point not found")
 		return
 	}
+	if err := a.store.SetForce(p.DeviceID, p.ID, in.Value); err != nil {
+		writeErr(w, 500, "E_FORCE", err.Error())
+		return
+	}
 	a.acq.SetForce(p.DeviceID, p.ID, in.Value)
 	writeJSON(w, 200, map[string]any{"ok": true, "forced": true})
 }
@@ -34,6 +38,10 @@ func (a *API) unforcePoint(w http.ResponseWriter, r *http.Request) {
 	p, err := a.store.GetPoint(in.PointID)
 	if err != nil {
 		writeErr(w, 404, "E_POINT", "point not found")
+		return
+	}
+	if err := a.store.ClearForce(p.DeviceID, p.ID); err != nil {
+		writeErr(w, 500, "E_FORCE", err.Error())
 		return
 	}
 	a.acq.ClearForce(p.DeviceID, p.ID)
