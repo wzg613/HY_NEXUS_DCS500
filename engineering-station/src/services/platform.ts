@@ -52,6 +52,12 @@ export class PlatformApi {
     return this.req<{ ok: boolean; pou: string; inputs: number; outputs: number; package: string }>(
       `/projects/${projectId}/download`, { method: 'POST', body: JSON.stringify({ pouName }) });
   }
+  exportProject(projectId: string) {
+    return this.req<unknown>(`/projects/${projectId}/export`);
+  }
+  importProject(data: unknown) {
+    return this.req<PlatformProject>('/projects/import', { method: 'POST', body: JSON.stringify(data) });
+  }
   online(projectId: string) {
     return this.req<{ ts: string; error?: string; variables: { name: string; type: string; scope: string; binding: string; value: number; ok: boolean; quality: string }[] }>(
       `/projects/${projectId}/online`);

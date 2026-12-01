@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import StEditor from './StEditor';
 import { PlatformApi, PlatformDiag, PlatformPou, PlatformPouResult, PlatformProject, PlatformVariable } from '../services/platform';
 import { api as ctrlApi, IoSnapshot } from '../services/api';
@@ -20,6 +20,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const importRef = useRef<HTMLInputElement | null>(null);
 
   async function loadProjects() {
     try {
@@ -108,6 +109,29 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     } catch (e) { setError((e as Error).message); }
   }
 
+  async function exportProject() {
+    if (!project) return;
+    try {
+      const data = await api.exportProject(project.id);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+      a.download = `${project.name}.nxexport.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      setMsg('已导出项目');
+    } catch (e) { setError((e as Error).message); }
+  }
+
+  async function importProject(file: File) {
+    try {
+      const data = JSON.parse(await file.text());
+      const p = await api.importProject(data);
+      await loadProjects();
+      await selectProject(p);
+      setMsg(`已导入项目 ${p.name}`);
+    } catch (e) { setError((e as Error).message); }
+  }
+
   async function newPou() {
     if (!project) return;
     const name = window.prompt('POU 名称', 'Main');
@@ -177,6 +201,10 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       <div className="commandbar">
         <button className="btn" onClick={newProject}>新建项目</button>
         <button className="btn" onClick={newPou} disabled={!project}>新建 POU</button>
+        <button className="btn" onClick={exportProject} disabled={!project}>导出</button>
+        <button className="btn" onClick={() => importRef.current?.click()}>导入</button>
+        <input ref={importRef} type="file" accept=".json,.nxexport.json" hidden
+               onChange={(e) => { const f = e.target.files?.[0]; if (f) importProject(f); e.target.value = ''; }} />
         <span className="sep" />
         <button className="btn" onClick={save} disabled={!pou || busy}>保存</button>
         <button className="btn primary" onClick={compile} disabled={!project || busy}>编译项目</button>
