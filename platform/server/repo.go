@@ -72,7 +72,7 @@ func (s *Store) ListProjects() ([]Project, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Project
+	out := []Project{}
 	for rows.Next() {
 		var p Project
 		if err := rows.Scan(&p.ID, &p.Name, &p.SchemaVersion, &p.CreatedAt, &p.OwnerID); err != nil {
@@ -105,13 +105,19 @@ func (s *Store) GetPou(id string) (Pou, error) {
 	return p, err
 }
 
+func (s *Store) UpdatePou(p Pou) (Pou, error) {
+	_, err := s.db.Exec(`UPDATE pous SET name=?, kind=?, language=?, body=?, checksum=? WHERE id=?`,
+		p.Name, p.Kind, p.Language, p.Body, p.Checksum, p.ID)
+	return p, err
+}
+
 func (s *Store) ListPous(projectID string) ([]Pou, error) {
 	rows, err := s.db.Query(`SELECT id,project_id,name,kind,language,interface_json,body,checksum FROM pous WHERE project_id=? ORDER BY name`, projectID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Pou
+	out := []Pou{}
 	for rows.Next() {
 		var p Pou
 		if err := rows.Scan(&p.ID, &p.ProjectID, &p.Name, &p.Kind, &p.Language, &p.InterfaceJSON, &p.Body, &p.Checksum); err != nil {

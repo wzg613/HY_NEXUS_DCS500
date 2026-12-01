@@ -154,3 +154,5 @@ platform/**/*.db-shm
 platform/**/*.db-wal
 platform/compiler/.tmp/
 platform/compiler/.bin/
+platform/server/.bin/
+platform/server/.data/

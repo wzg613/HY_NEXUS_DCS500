@@ -6,6 +6,7 @@ import StEditor from './StEditor';
 import Inspector from './Inspector';
 import BottomPanel, { Msg } from './BottomPanel';
 import FbdEditor from './FbdEditor';
+import PlatformWorkspace from './PlatformWorkspace';
 import {
   blankFbd, blankProject, DEFAULT_ST, loadProject, Project, ProjectBlock, saveProject, uid,
 } from '../model/project';
@@ -34,6 +35,7 @@ export default function Workspace() {
   const [busy, setBusy] = useState(false);
   const [compiling, setCompiling] = useState(false);
   const [errorLine, setErrorLine] = useState<number | undefined>(undefined);
+  const [platformMode, setPlatformMode] = useState(false);
   const [inputs, setInputs] = useState<string[]>([]);
   const [outputs, setOutputs] = useState<string[]>([]);
 
@@ -350,6 +352,8 @@ export default function Workspace() {
 
   const statusText = useMemo(() => (sync ? (sync.inSync ? '已同步' : '存在漂移') : '未连接'), [sync]);
 
+  if (platformMode) return <PlatformWorkspace onBack={() => setPlatformMode(false)} />;
+
   return (
     <div className="shell">
       <header className="menubar">
@@ -358,6 +362,7 @@ export default function Workspace() {
           <button onClick={newProject}>新建</button>
           <button onClick={openProject}>打开</button>
           <button onClick={downloadProject}>保存</button>
+          <button onClick={() => setPlatformMode(true)}>平台模式</button>
         </nav>
         <div className="onlinebar">
           <span className={`dot ${online ? 'on' : ''}`} />

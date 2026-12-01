@@ -1,0 +1,48 @@
+export interface PlatformProject {
+  id: string; name: string; schemaVersion: number; createdAt: string;
+}
+export interface PlatformPou {
+  id: string; projectId: string; name: string; kind: string;
+  language: string; interfaceJson: string; body: string; checksum: string;
+}
+export interface PlatformDiag {
+  severity: number; line: number; col: number; code: string; message: string;
+}
+export interface PlatformPouResult {
+  name: string; kind: string; language: string;
+  diagnostics: PlatformDiag[]; irCount: number; package?: string;
+}
+
+export class PlatformApi {
+  constructor(public base = 'http://127.0.0.1:8086') {}
+
+  private async req<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const headers = new Headers(init.headers);
+    if (init.body) headers.set('Content-Type', 'application/json');
+    const r = await fetch(`${this.base}/api/v1${path}`, { ...init, headers });
+    const text = await r.text();
+    const data = text ? JSON.parse(text) : null;
+    if (!r.ok) {
+      const msg = (data as { error?: { message?: string } })?.error?.message || text;
+      throw new Error(msg);
+    }
+    return data as T;
+  }
+
+  listProjects() { return this.req<{ projects: PlatformProject[] }>('/projects'); }
+  createProject(name: string) {
+    return this.req<PlatformProject>('/projects', { method: 'POST', body: JSON.stringify({ name }) });
+  }
+  listPous(projectId: string) { return this.req<{ pous: PlatformPou[] }>(`/projects/${projectId}/pous`); }
+  createPou(projectId: string, name: string, kind = 'PROGRAM', language = 'ST') {
+    return this.req<PlatformPou>(`/projects/${projectId}/pous`, {
+      method: 'POST', body: JSON.stringify({ name, kind, language, body: '' }),
+    });
+  }
+  updatePou(p: PlatformPou) {
+    return this.req<PlatformPou>(`/pous/${p.id}`, { method: 'PUT', body: JSON.stringify(p) });
+  }
+  compile(projectId: string) {
+    return this.req<{ ok: boolean; results: PlatformPouResult[] }>(`/projects/${projectId}/compile`, { method: 'POST', body: '{}' });
+  }
+}

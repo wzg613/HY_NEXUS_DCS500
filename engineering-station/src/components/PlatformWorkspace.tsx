@@ -1,0 +1,158 @@
+import { useEffect, useState } from 'react';
+import StEditor from './StEditor';
+import { PlatformApi, PlatformDiag, PlatformPou, PlatformPouResult, PlatformProject } from '../services/platform';
+
+const api = new PlatformApi();
+
+export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
+  const [projects, setProjects] = useState<PlatformProject[]>([]);
+  const [project, setProject] = useState<PlatformProject | null>(null);
+  const [pous, setPous] = useState<PlatformPou[]>([]);
+  const [pou, setPou] = useState<PlatformPou | null>(null);
+  const [diags, setDiags] = useState<PlatformDiag[]>([]);
+  const [pkg, setPkg] = useState('');
+  const [msg, setMsg] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function loadProjects() {
+    try {
+      const r = await api.listProjects();
+      setProjects(r.projects ?? []);
+      if (!project && r.projects.length) await selectProject(r.projects[0]);
+    } catch (e) { setError((e as Error).message); }
+  }
+
+  useEffect(() => { loadProjects(); /* eslint-disable-next-line */ }, []);
+
+  async function selectProject(p: PlatformProject) {
+    setProject(p); setPou(null); setDiags([]); setPkg('');
+    try {
+      const r = await api.listPous(p.id);
+      setPous(r.pous ?? []);
+      if (r.pous.length) setPou(r.pous[0]);
+    } catch (e) { setError((e as Error).message); }
+  }
+
+  async function newProject() {
+    const name = window.prompt('项目名称', 'demo');
+    if (!name) return;
+    try {
+      const p = await api.createProject(name);
+      await loadProjects();
+      await selectProject(p);
+    } catch (e) { setError((e as Error).message); }
+  }
+
+  async function newPou() {
+    if (!project) return;
+    const name = window.prompt('POU 名称', 'Main');
+    if (!name) return;
+    const kind = window.prompt('类型 PROGRAM / FUNCTION_BLOCK / FUNCTION', 'PROGRAM') || 'PROGRAM';
+    try {
+      await api.createPou(project.id, name, kind);
+      await selectProject(project);
+    } catch (e) { setError((e as Error).message); }
+  }
+
+  async function save() {
+    if (!pou) return;
+    setBusy(true);
+    try {
+      const saved = await api.updatePou(pou);
+      setPou(saved);
+      setMsg('已保存');
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+
+  async function compile() {
+    if (!project) return;
+    setBusy(true); setError(''); setMsg('');
+    try {
+      const r = await api.compile(project.id);
+      const mine: PlatformPouResult | undefined = r.results.find((x) => x.name === pou?.name);
+      setDiags(mine?.diagnostics ?? []);
+      setPkg(mine?.package ?? '');
+      setMsg(r.ok ? `编译成功（${mine?.irCount ?? 0} 条 IR）` : '编译失败');
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+
+  function download() {
+    if (!pkg) return;
+    const bin = atob(pkg);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([bytes]));
+    a.download = `${pou?.name || 'program'}.nsc`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  return (
+    <div className="shell">
+      <header className="menubar">
+        <div className="brand">Nexus DCS 平台工程（P0）</div>
+        <button className="btn" onClick={onBack}>返回控制器工程站</button>
+        <span className="spacer" />
+        <span className="muted">{api.base}</span>
+      </header>
+      <div className="commandbar">
+        <button className="btn" onClick={newProject}>新建项目</button>
+        <button className="btn" onClick={newPou} disabled={!project}>新建 POU</button>
+        <span className="sep" />
+        <button className="btn" onClick={save} disabled={!pou || busy}>保存</button>
+        <button className="btn primary" onClick={compile} disabled={!project || busy}>编译项目</button>
+        <button className="btn" onClick={download} disabled={!pkg}>下载 .nsc</button>
+        <span className="spacer" />
+        {msg && <span className="muted">{msg}</span>}
+        {error && <span style={{ color: '#e06c75' }}>{error}</span>}
+      </div>
+      <main className="main platform-main">
+        <aside className="tree">
+          <div className="pane-head">项目</div>
+          <div className="tree-scroll">
+            <ul className="list">
+              {projects.map((p) => (
+                <li key={p.id} className={project?.id === p.id ? 'selected' : ''} onClick={() => selectProject(p)}>
+                  <span className="name">{p.name}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="node group">POUs</div>
+            <ul className="list">
+              {pous.map((p) => (
+                <li key={p.id} className={pou?.id === p.id ? 'selected' : ''} onClick={() => { setPou(p); setDiags([]); setPkg(''); }}>
+                  <span className="name">{p.name}</span>
+                  <span className="chip">{p.kind}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </aside>
+        <section className="editor-area">
+          <div className="tabs">
+            <span className="tab-meta">{pou ? `${pou.name} [${pou.kind}]` : '未选择 POU'}</span>
+          </div>
+          <div className="editor-body">
+            {pou ? (
+              <StEditor value={pou.body} onChange={(v) => setPou({ ...pou, body: v })} />
+            ) : <div className="empty">选择或新建 POU</div>}
+          </div>
+          <div className="bottom">
+            <div className="bottom-tabs"><button className="on">诊断</button></div>
+            <div className="msglist">
+              {diags.length === 0 && <div className="empty">无诊断</div>}
+              {diags.map((d, i) => (
+                <div key={i} className={`msg ${d.severity === 0 ? 'error' : 'warn'}`}>
+                  <span className="ts">{d.line}:{d.col}</span>
+                  <span>{d.code}: {d.message}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}

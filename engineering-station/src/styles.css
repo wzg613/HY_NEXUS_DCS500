@@ -105,3 +105,5 @@ button { font: inherit; }
 .fbd-var { min-width: 90px; padding: 6px 8px; border-radius: 4px; font-size: 11px; background: #1f2a3a; border: 1px solid #3b4a63; position: relative; display: flex; gap: 6px; }
 .fbd-var.output { border-color: #2ea04366; }
 .fbd-var small { color: var(--muted); }
+
+.platform-main { grid-template-columns: 240px minmax(0, 1fr); }

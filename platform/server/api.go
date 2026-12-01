@@ -17,12 +17,13 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/projects/{id}/pous", a.listPous)
 	mux.HandleFunc("POST /api/v1/projects/{id}/pous", a.createPou)
 	mux.HandleFunc("GET /api/v1/pous/{id}", a.getPou)
+	mux.HandleFunc("PUT /api/v1/pous/{id}", a.updatePou)
 	mux.HandleFunc("POST /api/v1/compile", a.compile)
 	mux.HandleFunc("POST /api/v1/projects/{id}/compile", a.compileProject)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, 200, map[string]string{"status": "ok"})
 	})
-	return mux
+	return cors(mux)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -91,6 +92,21 @@ func (a *API) createPou(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, out)
 }
 
+func (a *API) updatePou(w http.ResponseWriter, r *http.Request) {
+	var p Pou
+	if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+		writeErr(w, 400, "E_JSON", "invalid json")
+		return
+	}
+	p.ID = r.PathValue("id")
+	out, err := a.store.UpdatePou(p)
+	if err != nil {
+		writeErr(w, 400, "E_POU", err.Error())
+		return
+	}
+	writeJSON(w, 200, out)
+}
+
 func (a *API) getPou(w http.ResponseWriter, r *http.Request) {
 	p, err := a.store.GetPou(r.PathValue("id"))
 	if err != nil {
@@ -98,4 +114,17 @@ func (a *API) getPou(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, p)
+}
+
+func cors(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type,Authorization")
+		w.Header().Set("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
+		if r.Method == "OPTIONS" {
+			w.WriteHeader(204)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
