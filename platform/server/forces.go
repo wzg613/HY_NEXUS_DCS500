@@ -31,3 +31,19 @@ func (s *Store) ClearForce(deviceID, pointID string) error {
 	_, err := s.db.Exec(`DELETE FROM forces WHERE device_id=? AND point_id=?`, deviceID, pointID)
 	return err
 }
+
+func (s *Store) projectForces(projectID string) []ForceRecord {
+	rows, err := s.db.Query(`SELECT f.device_id,f.point_id,f.value FROM forces f JOIN devices d ON d.id=f.device_id WHERE d.project_id=?`, projectID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	out := []ForceRecord{}
+	for rows.Next() {
+		var f ForceRecord
+		if rows.Scan(&f.DeviceID, &f.PointID, &f.Value) == nil {
+			out = append(out, f)
+		}
+	}
+	return out
+}

@@ -15,6 +15,13 @@ type ProjectExport struct {
 	Variables []Variable    `json:"variables"`
 	Devices   []Device      `json:"devices"`
 	Points    []DevicePoint `json:"devicePoints"`
+	Forces    []ForceRecord `json:"forces,omitempty"`
+}
+
+type ForceRecord struct {
+	DeviceID string  `json:"deviceId"`
+	PointID  string  `json:"pointId"`
+	Value    float64 `json:"value"`
 }
 
 func (a *API) exportProject(w http.ResponseWriter, r *http.Request) {
@@ -87,6 +94,7 @@ func (a *API) importInto(p Project, in ProjectExport) (Project, error) {
 			return p, err
 		}
 	}
+	_, _ = a.store.db.Exec(`DELETE FROM forces WHERE device_id IN (SELECT id FROM devices WHERE project_id=?)`, p.ID)
 	devMap := map[string]string{}
 	for _, d := range in.Devices {
 		nd, err := a.store.CreateDevice(Device{ProjectID: p.ID, Name: d.Name, Type: d.Type, Protocol: d.Protocol, Address: d.Address, Params: d.Params, ByteOrder: d.ByteOrder, WordOrder: d.WordOrder})

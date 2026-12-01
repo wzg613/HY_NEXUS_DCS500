@@ -14,11 +14,22 @@ export interface PlatformPouResult {
 }
 
 export class PlatformApi {
+  token = '';
+
   constructor(public base = 'http://127.0.0.1:8086') {}
+
+  setToken(t: string) { this.token = t; }
+
+  login(username: string, password: string) {
+    return this.req<{ token: string; role: string }>('/login', {
+      method: 'POST', body: JSON.stringify({ username, password }),
+    });
+  }
 
   private async req<T>(path: string, init: RequestInit = {}): Promise<T> {
     const headers = new Headers(init.headers);
     if (init.body) headers.set('Content-Type', 'application/json');
+    if (this.token) headers.set('Authorization', `Bearer ${this.token}`);
     const r = await fetch(`${this.base}/api/v1${path}`, { ...init, headers });
     const text = await r.text();
     const data = text ? JSON.parse(text) : null;

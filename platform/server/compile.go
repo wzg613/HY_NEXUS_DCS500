@@ -72,7 +72,7 @@ func (a *API) compileProject(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "E_PROJECT", "no POUs")
 		return
 	}
-	sources := make([]string, 0, len(pous))
+	sources := a.store.orderedLibrarySources(r.PathValue("id"))
 	for _, p := range pous {
 		sources = append(sources, p.Body)
 	}
