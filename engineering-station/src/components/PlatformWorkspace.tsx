@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import StEditor from './StEditor';
 import { PlatformApi, PlatformDiag, PlatformPou, PlatformPouResult, PlatformProject, PlatformVariable } from '../services/platform';
-import { api as ctrlApi } from '../services/api';
+import { api as ctrlApi, IoSnapshot } from '../services/api';
 
 const api = new PlatformApi();
 
@@ -11,6 +11,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [pous, setPous] = useState<PlatformPou[]>([]);
   const [variables, setVariables] = useState<PlatformVariable[]>([]);
   const [refs, setRefs] = useState<{ pouName: string; line: number; text: string }[]>([]);
+  const [io, setIo] = useState<IoSnapshot | null>(null);
   const [pou, setPou] = useState<PlatformPou | null>(null);
   const [diags, setDiags] = useState<PlatformDiag[]>([]);
   const [pkg, setPkg] = useState('');
@@ -28,6 +29,19 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   }
 
   useEffect(() => { loadProjects(); /* eslint-disable-next-line */ }, []);
+
+  useEffect(() => {
+    let stop = false;
+    async function tick() {
+      try {
+        const v = await ctrlApi.io();
+        if (!stop) setIo(v);
+      } catch { /* 控制器不可达时静默 */ }
+    }
+    tick();
+    const t = setInterval(tick, 1500);
+    return () => { stop = true; clearInterval(t); };
+  }, []);
 
   async function selectProject(p: PlatformProject) {
     setProject(p); setPou(null); setDiags([]); setPkg(''); setVariables([]);
@@ -248,6 +262,21 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
                                  onChange={(e) => patchVar(i, { retain: e.target.checked })} /></td>
                       <td><button className="mini" onClick={() => removeVar(i)}>×</button></td>
                     </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <h4>控制器在线值</h4>
+            {!io && <div className="empty">未连接控制器</div>}
+            {io && (
+              <table className="table">
+                <thead><tr><th>点</th><th>值</th></tr></thead>
+                <tbody>
+                  {Array.from({ length: 8 }, (_, i) => (
+                    <tr key={`ao${i}`}><td>AO{i}</td><td>{io.ao?.[i]?.toFixed(3) ?? '-'}</td></tr>
+                  ))}
+                  {Array.from({ length: 8 }, (_, i) => (
+                    <tr key={`ai${i}`}><td>AI{i}</td><td>{io.ai?.[i]?.toFixed(3) ?? '-'}</td></tr>
                   ))}
                 </tbody>
               </table>

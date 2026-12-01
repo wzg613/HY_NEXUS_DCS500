@@ -127,3 +127,31 @@ func TestInitSplitReload(t *testing.T) {
 		t.Fatalf("reload y=%v", outs[0])
 	}
 }
+
+func TestFBRetainMask(t *testing.T) {
+	fb := "FUNCTION_BLOCK FBR\nVAR RETAIN k : DINT := 5; END_VAR\nVAR_OUTPUT q : DINT; END_VAR\nq := k;\nEND_FUNCTION_BLOCK\n"
+	pr := "PROGRAM P\nVAR fb : FBR; END_VAR\nVAR_OUTPUT y : DINT; END_VAR\nfb();\ny := fb.q;\nEND_PROGRAM\n"
+	rs, ds := CompileUnit([]string{fb, pr})
+	if ds.HasErrors() {
+		t.Fatalf("%v", ds)
+	}
+	pkg, err := (NSCBackend{}).Emit(rs[1].IR)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := binary.LittleEndian.Uint16(pkg[4:6]); v != 2 {
+		t.Fatalf("version=%d", v)
+	}
+	locals := uint32(binary.LittleEndian.Uint16(pkg[6:8]))
+	n := binary.LittleEndian.Uint32(pkg[16:20])
+	mask := pkg[nscHeaderSize+int(n)*16:]
+	found := false
+	for _, b := range mask {
+		if b != 0 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("empty mask locals=%d", locals)
+	}
+}
