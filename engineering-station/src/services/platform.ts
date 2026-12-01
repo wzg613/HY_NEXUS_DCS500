@@ -120,6 +120,10 @@ export class PlatformApi {
     return this.req<{ id: string }>(`/projects/${projectId}/libraries`, { method: 'POST', body: JSON.stringify(l) });
   }
   deleteLibrary(id: string) { return this.req<{ ok: boolean }>(`/libraries/${id}`, { method: 'DELETE' }); }
+  getSettings() { return this.req<{ versionKeep: number; autoSnapshot: boolean; cleanupDays: number }>('/settings'); }
+  putSettings(s: { versionKeep: number; autoSnapshot: boolean; cleanupDays: number }) {
+    return this.req<{ versionKeep: number; autoSnapshot: boolean; cleanupDays: number }>('/settings', { method: 'PUT', body: JSON.stringify(s) });
+  }
   alarms(projectId: string) {
     return this.req<{ alarms: { variable: string; target: string; failures: number; error: string }[] }>(`/projects/${projectId}/alarms`);
   }

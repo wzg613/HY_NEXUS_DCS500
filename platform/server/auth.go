@@ -117,7 +117,7 @@ func (a *API) wrapAuth(next http.Handler) http.Handler {
 			writeErr(w, 403, "E_AUTH", "read-only role")
 			return
 		}
-		if (strings.HasPrefix(r.URL.Path, "/api/v1/users") || strings.HasPrefix(r.URL.Path, "/api/v1/license/activate")) && s.role != "admin" {
+		if (strings.HasPrefix(r.URL.Path, "/api/v1/users") || strings.HasPrefix(r.URL.Path, "/api/v1/license/activate") || r.URL.Path == "/api/v1/settings") && r.Method != http.MethodGet && s.role != "admin" {
 			writeErr(w, 403, "E_AUTH", "admin required")
 			return
 		}

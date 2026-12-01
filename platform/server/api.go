@@ -49,6 +49,8 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/projects/{id}/versions", a.listVersions)
 	mux.HandleFunc("POST /api/v1/projects/{id}/versions/{vid}/restore", a.restoreVersion)
 	mux.HandleFunc("GET /api/v1/projects/{id}/versions/{vid}/diff", a.diffVersion)
+	mux.HandleFunc("GET /api/v1/settings", a.getSettings)
+	mux.HandleFunc("PUT /api/v1/settings", a.putSettings)
 	mux.HandleFunc("GET /api/v1/users", a.listUsers)
 	mux.HandleFunc("POST /api/v1/users", a.createUser)
 	mux.HandleFunc("DELETE /api/v1/users/{id}", a.deleteUser)

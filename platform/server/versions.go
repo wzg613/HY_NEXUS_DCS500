@@ -126,7 +126,7 @@ func (a *API) restoreVersion(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, out)
 }
 
-func (s *Store) TrimVersions(projectID string, keep int) {
+func (s *Store) TrimVersions(projectID string, keep int, cleanupDays int) {
 	rows, err := s.db.Query(`SELECT id FROM project_versions WHERE project_id=? ORDER BY created_at DESC`, projectID)
 	if err != nil {
 		return
@@ -141,6 +141,10 @@ func (s *Store) TrimVersions(projectID string, keep int) {
 	rows.Close()
 	for i := keep; i < len(ids); i++ {
 		_, _ = s.db.Exec(`DELETE FROM project_versions WHERE id=?`, ids[i])
+	}
+	if cleanupDays > 0 {
+		cutoff := time.Now().AddDate(0, 0, -cleanupDays).Format(time.RFC3339)
+		_, _ = s.db.Exec(`DELETE FROM project_versions WHERE project_id=? AND created_at < ?`, projectID, cutoff)
 	}
 }
 

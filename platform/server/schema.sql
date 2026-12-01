@@ -119,3 +119,8 @@ CREATE TABLE IF NOT EXISTS library_deps (
   name TEXT NOT NULL,
   version TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
