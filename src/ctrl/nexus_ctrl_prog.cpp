@@ -78,6 +78,9 @@ int main(int argc, char** argv) {
   if (!store.RestoreLocals(&err)) {
     std::fprintf(stderr, "restore locals: %s\n", err.c_str());
   }
+  if (!store.RestoreBindings()) {
+    std::fprintf(stderr, "restore bindings failed\n");
+  }
   nexus::ctrl::ProgramHttpServer server(&store);
   server.SetToken(token);
   if (!server.Start(port, &err)) {

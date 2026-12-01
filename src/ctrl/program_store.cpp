@@ -332,6 +332,7 @@ bool ProgramStore::SetBindings(std::uint32_t id, const std::vector<std::string>&
   }
   s.inputBindings = inputs;
   s.outputBindings = outputs;
+  (void)PersistBindings();
   return true;
 }
 
@@ -386,6 +387,68 @@ bool ProgramStore::RestoreLocals(std::string* error) {
     double v = 0.0;
     if (std::fread(&v, sizeof(v), 1, f) != 1) break;
     p->SetLocal(i, v);
+  }
+  std::fclose(f);
+  return true;
+}
+
+
+bool ProgramStore::PersistBindings() const {
+  const std::string path = dir_ + "/bindings.txt";
+  const std::string tmp = path + ".tmp";
+  FILE* f = std::fopen(tmp.c_str(), "w");
+  if (f == nullptr) return false;
+  for (const Slot& s : slots_) {
+    if (!s.used) continue;
+    std::fprintf(f, "%u|", s.id);
+    for (std::size_t i = 0; i < s.inputBindings.size(); ++i) {
+      if (i) std::fputc(',', f);
+      std::fputs(s.inputBindings[i].c_str(), f);
+    }
+    std::fputc('|', f);
+    for (std::size_t i = 0; i < s.outputBindings.size(); ++i) {
+      if (i) std::fputc(',', f);
+      std::fputs(s.outputBindings[i].c_str(), f);
+    }
+    std::fputc('\n', f);
+  }
+  std::fflush(f);
+  ::fsync(::fileno(f));
+  std::fclose(f);
+  return ::rename(tmp.c_str(), path.c_str()) == 0;
+}
+
+bool ProgramStore::RestoreBindings() {
+  const std::string path = dir_ + "/bindings.txt";
+  FILE* f = std::fopen(path.c_str(), "r");
+  if (f == nullptr) return errno == ENOENT;
+  char line[512];
+  while (std::fgets(line, sizeof(line), f) != nullptr) {
+    std::string text(line);
+    while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) text.pop_back();
+    const std::size_t p1 = text.find('|');
+    if (p1 == std::string::npos) continue;
+    const std::size_t p2 = text.find('|', p1 + 1);
+    if (p2 == std::string::npos) continue;
+    const std::uint32_t id = static_cast<std::uint32_t>(std::strtoul(text.substr(0, p1).c_str(), nullptr, 10));
+    auto split = [](const std::string& part) {
+      std::vector<std::string> out;
+      std::size_t pos = 0;
+      while (pos <= part.size()) {
+        const std::size_t c = part.find(',', pos);
+        out.push_back(part.substr(pos, c == std::string::npos ? std::string::npos : c - pos));
+        if (c == std::string::npos) break;
+        pos = c + 1;
+      }
+      return out;
+    };
+    const std::vector<std::string> ins = split(text.substr(p1 + 1, p2 - p1 - 1));
+    const std::vector<std::string> outs = split(text.substr(p2 + 1));
+    for (Slot& s : slots_) {
+      if (!s.used || s.id != id) continue;
+      s.inputBindings = ins;
+      s.outputBindings = outs;
+    }
   }
   std::fclose(f);
   return true;

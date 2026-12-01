@@ -60,6 +60,8 @@ class ProgramStore {
   // 局部变量快照（retain 的过渡实现：当前活动程序全部局部变量）。
   bool SnapshotLocals(std::string* error = nullptr);
   bool RestoreLocals(std::string* error = nullptr);
+  bool PersistBindings() const;
+  bool RestoreBindings();
 
   // 运行期点位绑定：输入/输出下标 -> 控制器点名称（DI0..DO15/AI0..AO7）。
   bool SetBindings(std::uint32_t id, const std::vector<std::string>& inputs,
