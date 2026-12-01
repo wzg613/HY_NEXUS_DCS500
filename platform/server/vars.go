@@ -1,0 +1,150 @@
+package server
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+// rewriteBody 用变量表重建 POU 的 VAR 段，保留头/尾与语句。
+func rewriteBody(body string, vars []Variable) string {
+	head, stmts, tail := splitPou(body)
+	var input, output, inout, local []Variable
+	for _, v := range vars {
+		switch v.Scope {
+		case "VAR_INPUT":
+			input = append(input, v)
+		case "VAR_OUTPUT":
+			output = append(output, v)
+		case "VAR_IN_OUT":
+			inout = append(inout, v)
+		default:
+			local = append(local, v)
+		}
+	}
+	var b strings.Builder
+	b.WriteString(head)
+	b.WriteString("\n")
+	writeBlock := func(name string, list []Variable) {
+		if len(list) == 0 {
+			return
+		}
+		b.WriteString(name)
+		b.WriteString("\n")
+		for _, v := range list {
+			b.WriteString("  ")
+			b.WriteString(v.Name)
+			b.WriteString(" : ")
+			b.WriteString(v.Type)
+			if v.Init != "" {
+				b.WriteString(" := ")
+				b.WriteString(v.Init)
+			}
+			b.WriteString(";\n")
+		}
+		b.WriteString("END_VAR\n")
+	}
+	writeBlock("VAR_INPUT", input)
+	writeBlock("VAR_OUTPUT", output)
+	writeBlock("VAR_IN_OUT", inout)
+	writeBlock("VAR", local)
+	for _, s := range stmts {
+		b.WriteString(s)
+		b.WriteString("\n")
+	}
+	b.WriteString(tail)
+	return b.String()
+}
+
+func splitPou(body string) (head string, stmts []string, tail string) {
+	lines := strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
+	var mid []string
+	inVar := false
+	for _, line := range lines {
+		t := strings.TrimSpace(line)
+		if t == "" {
+			continue
+		}
+		if inVar {
+			if strings.HasPrefix(t, "END_VAR") {
+				inVar = false
+			}
+			continue
+		}
+		if t == "VAR" || strings.HasPrefix(t, "VAR_") {
+			if !strings.Contains(t, "END_VAR") {
+				inVar = true
+			}
+			continue
+		}
+		if head == "" {
+			head = line
+			continue
+		}
+		if strings.HasPrefix(t, "END_PROGRAM") || strings.HasPrefix(t, "END_FUNCTION") {
+			tail = line
+			continue
+		}
+		mid = append(mid, line)
+	}
+	return head, mid, tail
+}
+
+func (s *Store) UpdateVariables(pouID string, vars []Variable) (Pou, []Variable, error) {
+	p, err := s.GetPou(pouID)
+	if err != nil {
+		return Pou{}, nil, err
+	}
+	p.Body = rewriteBody(p.Body, vars)
+	if _, err := s.db.Exec(`UPDATE pous SET body=? WHERE id=?`, p.Body, p.ID); err != nil {
+		return Pou{}, nil, err
+	}
+	if err := s.syncDecls(p); err != nil {
+		return Pou{}, nil, err
+	}
+	list, err := s.ListVariables(p.ID)
+	return p, list, err
+}
+
+type Reference struct {
+	PouID   string `json:"pouId"`
+	PouName string `json:"pouName"`
+	Line    int    `json:"line"`
+	Text    string `json:"text"`
+}
+
+func (s *Store) References(projectID, name string) ([]Reference, error) {
+	pous, err := s.ListPous(projectID)
+	if err != nil {
+		return nil, err
+	}
+	re := regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`)
+	out := []Reference{}
+	for _, p := range pous {
+		inVar := false
+		for i, line := range strings.Split(p.Body, "\n") {
+			t := strings.TrimSpace(line)
+			if inVar {
+				if strings.HasPrefix(t, "END_VAR") {
+					inVar = false
+				}
+				continue
+			}
+			if t == "VAR" || strings.HasPrefix(t, "VAR_") {
+				if !strings.Contains(t, "END_VAR") {
+					inVar = true
+				}
+				continue
+			}
+			if strings.HasPrefix(t, "PROGRAM") || strings.HasPrefix(t, "FUNCTION") {
+				continue
+			}
+			if re.MatchString(line) {
+				out = append(out, Reference{PouID: p.ID, PouName: p.Name, Line: i + 1, Text: strings.TrimSpace(line)})
+			}
+		}
+	}
+	return out, nil
+}
+
+var _ = fmt.Sprintf

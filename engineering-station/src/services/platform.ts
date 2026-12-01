@@ -43,6 +43,15 @@ export class PlatformApi {
     return this.req<PlatformPou>(`/pous/${p.id}`, { method: 'PUT', body: JSON.stringify(p) });
   }
   listVariables(pouId: string) { return this.req<{ variables: PlatformVariable[] }>(`/pous/${pouId}/variables`); }
+  updateVariables(pouId: string, variables: PlatformVariable[]) {
+    return this.req<{ pou: PlatformPou; variables: PlatformVariable[] }>(`/pous/${pouId}/variables`, {
+      method: 'PUT', body: JSON.stringify({ variables }),
+    });
+  }
+  references(projectId: string, name: string) {
+    return this.req<{ references: { pouId: string; pouName: string; line: number; text: string }[] }>(
+      `/projects/${projectId}/references?name=${encodeURIComponent(name)}`);
+  }
   listSymbols(projectId: string) { return this.req<{ symbols: PlatformSymbol[] }>(`/projects/${projectId}/symbols`); }
   compile(projectId: string) {
     return this.req<{ ok: boolean; results: PlatformPouResult[] }>(`/projects/${projectId}/compile`, { method: 'POST', body: '{}' });

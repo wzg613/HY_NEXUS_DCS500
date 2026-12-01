@@ -10,6 +10,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [project, setProject] = useState<PlatformProject | null>(null);
   const [pous, setPous] = useState<PlatformPou[]>([]);
   const [variables, setVariables] = useState<PlatformVariable[]>([]);
+  const [refs, setRefs] = useState<{ pouName: string; line: number; text: string }[]>([]);
   const [pou, setPou] = useState<PlatformPou | null>(null);
   const [diags, setDiags] = useState<PlatformDiag[]>([]);
   const [pkg, setPkg] = useState('');
@@ -38,10 +39,42 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   }
 
   async function selectPou(p: PlatformPou) {
-    setPou(p); setDiags([]); setPkg('');
+    setPou(p); setDiags([]); setPkg(''); setRefs([]);
     try {
       const r = await api.listVariables(p.id);
       setVariables(r.variables ?? []);
+    } catch (e) { setError((e as Error).message); }
+  }
+
+  function patchVar(i: number, patch: Partial<PlatformVariable>) {
+    setVariables((list) => list.map((v, j) => (j === i ? { ...v, ...patch } : v)));
+  }
+
+  function addVar() {
+    setVariables((list) => [...list, {
+      id: `new-${Date.now()}`, projectId: project?.id ?? '', pouId: pou?.id,
+      name: `v${list.length}`, type: 'REAL', scope: 'VAR_INPUT', retain: false,
+    }]);
+  }
+
+  function removeVar(i: number) {
+    setVariables((list) => list.filter((_, j) => j !== i));
+  }
+
+  async function saveVariables() {
+    if (!pou) return;
+    setBusy(true); setError(''); setMsg('');
+    try {
+      const r = await api.updateVariables(pou.id, variables);
+      setPou(r.pou); setVariables(r.variables ?? []); setMsg('变量表已保存');
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+
+  async function showRefs(name: string) {
+    if (!project || !name) return;
+    try {
+      const r = await api.references(project.id, name);
+      setRefs(r.references ?? []);
     } catch (e) { setError((e as Error).message); }
   }
 
@@ -186,15 +219,42 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
           <div className="pane-head">变量表</div>
           <div className="inspector-scroll">
             {variables.length === 0 && <div className="empty">无变量</div>}
+            <button className="btn" onClick={addVar} style={{ marginBottom: 6 }}>+ 变量</button>
+            <button className="btn" onClick={saveVariables} disabled={busy || !pou} style={{ marginBottom: 6 }}>保存变量表</button>
             {variables.length > 0 && (
               <table className="table">
-                <thead><tr><th>名称</th><th>类型</th><th>作用域</th></tr></thead>
+                <thead><tr><th>名称</th><th>类型</th><th>作用域</th><th></th></tr></thead>
                 <tbody>
-                  {variables.map((v) => (
-                    <tr key={v.id}><td>{v.name}</td><td>{v.type}</td><td>{v.scope}</td></tr>
+                  {variables.map((v, i) => (
+                    <tr key={v.id}>
+                      <td><input className="input" style={{ width: 70 }} value={v.name}
+                                 onChange={(e) => patchVar(i, { name: e.target.value })}
+                                 onBlur={() => showRefs(v.name)} /></td>
+                      <td>
+                        <select className="input" value={v.type} onChange={(e) => patchVar(i, { type: e.target.value })}>
+                          {['BOOL', 'INT', 'DINT', 'REAL', 'LREAL', 'TIME', 'STRING'].map((t) => <option key={t}>{t}</option>)}
+                        </select>
+                      </td>
+                      <td>
+                        <select className="input" value={v.scope} onChange={(e) => patchVar(i, { scope: e.target.value })}>
+                          {['VAR_INPUT', 'VAR_OUTPUT', 'VAR_IN_OUT', 'VAR'].map((t) => <option key={t}>{t}</option>)}
+                        </select>
+                      </td>
+                      <td><button className="mini" onClick={() => removeVar(i)}>×</button></td>
+                    </tr>
                   ))}
                 </tbody>
               </table>
+            )}
+            {refs.length > 0 && (
+              <>
+                <h4>引用</h4>
+                {refs.map((r, i) => (
+                  <div key={i} className="msg" style={{ cursor: 'pointer' }} onClick={() => setErrorLine(r.line)}>
+                    <span className="ts">{r.pouName}:{r.line}</span> {r.text}
+                  </div>
+                ))}
+              </>
             )}
           </div>
         </aside>
