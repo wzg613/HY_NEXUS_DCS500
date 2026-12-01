@@ -120,6 +120,15 @@ export class PlatformApi {
     return this.req<{ id: string }>(`/projects/${projectId}/libraries`, { method: 'POST', body: JSON.stringify(l) });
   }
   deleteLibrary(id: string) { return this.req<{ ok: boolean }>(`/libraries/${id}`, { method: 'DELETE' }); }
+  getLicense() {
+    return this.req<{ status: string; plan: string; machineId: string; customer?: string; features?: string[]; limits?: Record<string, number> }>('/license');
+  }
+  activateLicense(lic: unknown) {
+    return this.req<{ status: string; customer?: string }>('/license/activate', { method: 'POST', body: JSON.stringify(lic) });
+  }
+  transferLicense() {
+    return this.req<{ machineId: string; requestedAt: string }>('/license/transfer', { method: 'POST', body: '{}' });
+  }
   getSettings() { return this.req<{ versionKeep: number; autoSnapshot: boolean; cleanupDays: number }>('/settings'); }
   putSettings(s: { versionKeep: number; autoSnapshot: boolean; cleanupDays: number }) {
     return this.req<{ versionKeep: number; autoSnapshot: boolean; cleanupDays: number }>('/settings', { method: 'PUT', body: JSON.stringify(s) });

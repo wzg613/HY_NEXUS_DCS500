@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"time"
 )
 
 type LicenseLimits struct {
@@ -147,31 +148,24 @@ func loadLicense() License {
 	return lic
 }
 
-func (a *API) checkLicense(kind string) error {
-	if os.Getenv("NEXUS_ENFORCE_LICENSE") != "1" {
-		return nil
-	}
+func (a *API) licenseLimits() (LicenseLimits, bool) {
 	lic := loadLicense()
-	max := 0
-	switch kind {
-	case "project":
-		max = lic.Limits.MaxProjects
-	case "device":
-		max = lic.Limits.MaxDevices
-	case "point":
-		max = lic.Limits.MaxPoints
+	if lic.Status == "valid" {
+		return lic.Limits, true
 	}
-	if max <= 0 {
+	if os.Getenv("NEXUS_ENFORCE_LICENSE") == "1" {
+		return LicenseLimits{MaxProjects: 3, MaxDevices: 5, MaxPoints: 500}, true
+	}
+	return LicenseLimits{}, false
+}
+
+func (a *API) checkLicense(kind string) error {
+	limits, enforce := a.licenseLimits()
+	if !enforce {
 		return nil
 	}
-	switch kind {
-	case "project":
-		if a.store.CountProjects() >= max {
-			return errLimit
-		}
-	case "device":
-		// checked per project in handler
-	case "point":
+	if kind == "project" && limits.MaxProjects > 0 && a.store.CountProjects() >= limits.MaxProjects {
+		return errLimit
 	}
 	return nil
 }
@@ -218,4 +212,24 @@ func (a *API) activateLicense(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) licenseRequest(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, 200, map[string]any{"machineId": machineID(), "plan": "perpetual", "type": "activation-request"})
+}
+
+func (a *API) transferLicense(w http.ResponseWriter, _ *http.Request) {
+	lic := loadLicense()
+	if lic.Status != "valid" {
+		writeErr(w, 400, "E_LICENSE", "no valid license")
+		return
+	}
+	path := os.Getenv("NEXUS_LICENSE_FILE")
+	if path == "" {
+		path = "license.json"
+	}
+	if err := os.Rename(path, path+".transferred"); err != nil {
+		writeErr(w, 500, "E_LICENSE", err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{
+		"type": "transfer-request", "machineId": lic.MachineID, "customer": lic.Customer,
+		"previousMachineId": lic.MachineID, "requestedAt": time.Now().Format(time.RFC3339),
+	})
 }

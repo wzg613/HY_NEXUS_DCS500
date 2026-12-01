@@ -6,6 +6,7 @@ import VersionsDialog from './VersionsDialog';
 import AlarmDialog from './AlarmDialog';
 import LibraryDialog from './LibraryDialog';
 import SettingsDialog from './SettingsDialog';
+import LicenseDialog from './LicenseDialog';
 import { PlatformApi, PlatformDevice, PlatformDiag, PlatformPou, PlatformPouResult, PlatformProject, PlatformVariable } from '../services/platform';
 import { api as ctrlApi, IoSnapshot } from '../services/api';
 
@@ -29,6 +30,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [alarmOpen, setAlarmOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [licenseOpen, setLicenseOpen] = useState(false);
   const [token, setToken] = useState(() => localStorage.getItem('platform.token') ?? '');
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('');
@@ -313,6 +315,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
         <button className="btn" onClick={() => setVersionsOpen(true)} disabled={!project}>版本</button>
         <button className="btn" onClick={() => setLibraryOpen(true)} disabled={!project}>库</button>
         <button className="btn" onClick={() => setSettingsOpen(true)}>设置</button>
+        <button className="btn" onClick={() => setLicenseOpen(true)}>许可</button>
         <button className="btn" onClick={() => importRef.current?.click()}>导入</button>
         <input ref={importRef} type="file" accept=".json,.nxexport.json" hidden
                onChange={(e) => { const f = e.target.files?.[0]; if (f) importProject(f); e.target.value = ''; }} />
@@ -492,6 +495,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
         <LibraryDialog project={project} onClose={() => setLibraryOpen(false)} />
       )}
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+      {licenseOpen && <LicenseDialog onClose={() => setLicenseOpen(false)} />}
     </div>
   );
 }
