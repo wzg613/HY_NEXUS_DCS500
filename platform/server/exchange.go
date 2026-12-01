@@ -2,8 +2,11 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 )
+
+var errBadProject = errors.New("project name required")
 
 type ProjectExport struct {
 	Schema    string     `json:"schema"`
@@ -39,22 +42,28 @@ func (a *API) importProject(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "E_JSON", "invalid json")
 		return
 	}
-	if in.Project.Name == "" {
-		writeErr(w, 400, "E_PROJECT", "project name required")
+	p, err := a.importProjectData(in)
+	if err != nil {
+		writeErr(w, 400, "E_IMPORT", err.Error())
 		return
+	}
+	writeJSON(w, 201, p)
+}
+
+func (a *API) importProjectData(in ProjectExport) (Project, error) {
+	if in.Project.Name == "" {
+		return Project{}, errBadProject
 	}
 	p, err := a.store.CreateProject(Project{Name: in.Project.Name})
 	if err != nil {
-		writeErr(w, 400, "E_PROJECT", err.Error())
-		return
+		return Project{}, err
 	}
 	idMap := map[string]string{}
 	first := ""
 	for _, pou := range in.Pous {
 		created, err := a.store.CreatePou(Pou{ProjectID: p.ID, Name: pou.Name, Kind: pou.Kind, Language: pou.Language, Body: pou.Body})
 		if err != nil {
-			writeErr(w, 400, "E_POU", err.Error())
-			return
+			return Project{}, err
 		}
 		idMap[pou.ID] = created.ID
 		if first == "" {
@@ -74,9 +83,8 @@ func (a *API) importProject(w http.ResponseWriter, r *http.Request) {
 	}
 	for pouID, vs := range grouped {
 		if _, _, err := a.store.UpdateVariables(pouID, vs); err != nil {
-			writeErr(w, 400, "E_VARS", err.Error())
-			return
+			return Project{}, err
 		}
 	}
-	writeJSON(w, 201, p)
+	return p, nil
 }

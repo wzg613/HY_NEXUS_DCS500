@@ -87,6 +87,15 @@ export class PlatformApi {
   }
   testDevice(id: string) { return this.req<{ ok: boolean; value?: number; error?: string; ms: number }>(`/devices/${id}/test`, { method: 'POST', body: '{}' }); }
   deleteDevice(id: string) { return this.req<{ ok: boolean }>(`/devices/${id}`, { method: 'DELETE' }); }
+  saveVersion(projectId: string, name: string) {
+    return this.req<{ id: string; name: string }>(`/projects/${projectId}/versions`, { method: 'POST', body: JSON.stringify({ name }) });
+  }
+  listVersions(projectId: string) {
+    return this.req<{ versions: { id: string; name: string; createdAt: string }[] }>(`/projects/${projectId}/versions`);
+  }
+  restoreVersion(projectId: string, versionId: string) {
+    return this.req<PlatformProject>(`/projects/${projectId}/versions/${versionId}/restore`, { method: 'POST', body: '{}' });
+  }
   alarms(projectId: string) {
     return this.req<{ alarms: { variable: string; target: string; failures: number; error: string }[] }>(`/projects/${projectId}/alarms`);
   }

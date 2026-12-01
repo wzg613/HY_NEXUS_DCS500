@@ -1,6 +1,7 @@
 package server
 
 import (
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -8,6 +9,28 @@ import (
 	"net/http"
 	"os"
 )
+
+type LicenseLimits struct {
+	MaxProjects int `json:"maxProjects,omitempty"`
+	MaxDevices  int `json:"maxDevices,omitempty"`
+	MaxPoints   int `json:"maxPoints,omitempty"`
+}
+
+type License struct {
+	Status    string        `json:"status"`
+	Plan      string        `json:"plan"`
+	MachineID string        `json:"machineId"`
+	Customer  string        `json:"customer,omitempty"`
+	Features  []string      `json:"features,omitempty"`
+	Limits    LicenseLimits `json:"limits,omitempty"`
+	Signature string        `json:"signature,omitempty"`
+}
+
+type licensePayload struct {
+	Customer string        `json:"customer"`
+	Features []string      `json:"features"`
+	Limits   LicenseLimits `json:"limits"`
+}
 
 func machineID() string {
 	h := sha256.New()
@@ -22,14 +45,6 @@ func machineID() string {
 		}
 	}
 	return hex.EncodeToString(h.Sum(nil))[:16]
-}
-
-type License struct {
-	Status    string   `json:"status"` // valid / unlicensed / mismatch
-	Plan      string   `json:"plan"`   // perpetual
-	MachineID string   `json:"machineId"`
-	Customer  string   `json:"customer,omitempty"`
-	Features  []string `json:"features,omitempty"`
 }
 
 func (a *API) licenseInfo(w http.ResponseWriter, _ *http.Request) {
@@ -50,8 +65,29 @@ func (a *API) licenseInfo(w http.ResponseWriter, _ *http.Request) {
 	}
 	lic.MachineID = id
 	lic.Plan = "perpetual"
-	if lic.Status == "" {
+	pubHex := os.Getenv("NEXUS_LICENSE_PUB")
+	if pubHex == "" {
+		lic.Status = "unlicensed"
+		writeJSON(w, 200, lic)
+		return
+	}
+	pub, err := hex.DecodeString(pubHex)
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		lic.Status = "invalid"
+		writeJSON(w, 200, lic)
+		return
+	}
+	sig, err := hex.DecodeString(lic.Signature)
+	if err != nil || len(sig) != ed25519.SignatureSize {
+		lic.Status = "unlicensed"
+		writeJSON(w, 200, lic)
+		return
+	}
+	payload, _ := json.Marshal(licensePayload{Customer: lic.Customer, Features: lic.Features, Limits: lic.Limits})
+	if ed25519.Verify(ed25519.PublicKey(pub), payload, sig) {
 		lic.Status = "valid"
+	} else {
+		lic.Status = "invalid"
 	}
 	writeJSON(w, 200, lic)
 }

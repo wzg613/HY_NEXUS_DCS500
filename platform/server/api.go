@@ -45,6 +45,12 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/devices/{id}/force", a.forcePoint)
 	mux.HandleFunc("POST /api/v1/devices/{id}/unforce", a.unforcePoint)
 	mux.HandleFunc("GET /api/v1/projects/{id}/alarms", a.listAlarms)
+	mux.HandleFunc("POST /api/v1/projects/{id}/versions", a.saveVersion)
+	mux.HandleFunc("GET /api/v1/projects/{id}/versions", a.listVersions)
+	mux.HandleFunc("POST /api/v1/projects/{id}/versions/{vid}/restore", a.restoreVersion)
+	mux.HandleFunc("GET /api/v1/projects/{id}/libraries", a.listLibraries)
+	mux.HandleFunc("POST /api/v1/projects/{id}/libraries", a.createLibrary)
+	mux.HandleFunc("DELETE /api/v1/libraries/{id}", a.deleteLibrary)
 	mux.HandleFunc("GET /api/v1/license", a.licenseInfo)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, 200, map[string]string{"status": "ok"})

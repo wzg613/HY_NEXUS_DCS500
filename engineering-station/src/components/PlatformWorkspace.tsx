@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import StEditor from './StEditor';
 import DeviceDialog from './DeviceDialog';
 import DevicePointsDialog from './DevicePointsDialog';
+import VersionsDialog from './VersionsDialog';
+import AlarmDialog from './AlarmDialog';
 import { PlatformApi, PlatformDevice, PlatformDiag, PlatformPou, PlatformPouResult, PlatformProject, PlatformVariable } from '../services/platform';
 import { api as ctrlApi, IoSnapshot } from '../services/api';
 
@@ -21,6 +23,8 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [io, setIo] = useState<IoSnapshot | null>(null);
   const [online, setOnline] = useState<Record<string, { value: number; quality: string }>>({});
   const [alarms, setAlarms] = useState<{ variable: string; target: string; failures: number; error: string }[]>([]);
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  const [alarmOpen, setAlarmOpen] = useState(false);
   const [pou, setPou] = useState<PlatformPou | null>(null);
   const [diags, setDiags] = useState<PlatformDiag[]>([]);
   const [pkg, setPkg] = useState('');
@@ -271,6 +275,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
         <button className="btn" onClick={newProject}>新建项目</button>
         <button className="btn" onClick={newPou} disabled={!project}>新建 POU</button>
         <button className="btn" onClick={exportProject} disabled={!project}>导出</button>
+        <button className="btn" onClick={() => setVersionsOpen(true)} disabled={!project}>版本</button>
         <button className="btn" onClick={() => importRef.current?.click()}>导入</button>
         <input ref={importRef} type="file" accept=".json,.nxexport.json" hidden
                onChange={(e) => { const f = e.target.files?.[0]; if (f) importProject(f); e.target.value = ''; }} />
@@ -280,7 +285,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
         <button className="btn" onClick={download} disabled={!pkg}>下载 .nsc</button>
         <button className="btn primary" onClick={downloadToController} disabled={!pou || busy}>下载到控制器</button>
         <span className="spacer" />
-        {alarms.length > 0 && <span style={{ color: '#e06c75' }}>报警 {alarms.length}（写控制器失败）</span>}
+        {alarms.length > 0 && <span style={{ color: '#e06c75', cursor: 'pointer' }} onClick={() => setAlarmOpen(true)}>报警 {alarms.length}（写控制器失败）</span>}
         {msg && <span className="muted">{msg}</span>}
         {error && <span style={{ color: '#e06c75' }}>{error}</span>}
       </div>
@@ -429,6 +434,13 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       )}
       {pointsDevice && (
         <DevicePointsDialog device={pointsDevice} onClose={() => setPointsDevice(null)} />
+      )}
+      {versionsOpen && project && (
+        <VersionsDialog project={project} onClose={() => setVersionsOpen(false)}
+                        onRestored={(p) => { setVersionsOpen(false); loadProjects(); selectProject(p); }} />
+      )}
+      {alarmOpen && project && (
+        <AlarmDialog projectId={project.id} alarms={alarms} onClose={() => setAlarmOpen(false)} />
       )}
     </div>
   );

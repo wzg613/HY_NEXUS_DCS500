@@ -1,0 +1,113 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"time"
+)
+
+type ProjectVersion struct {
+	ID        string `json:"id"`
+	ProjectID string `json:"projectId"`
+	Name      string `json:"name"`
+	CreatedAt string `json:"createdAt"`
+}
+
+func (s *Store) SaveVersion(projectID, name string, data []byte) (ProjectVersion, error) {
+	v := ProjectVersion{ID: NewID("ver"), ProjectID: projectID, Name: name, CreatedAt: time.Now().Format(time.RFC3339)}
+	_, err := s.db.Exec(`INSERT INTO project_versions(id,project_id,name,created_at,data_json) VALUES(?,?,?,?,?)`,
+		v.ID, v.ProjectID, v.Name, v.CreatedAt, string(data))
+	return v, err
+}
+
+func (s *Store) ListVersions(projectID string) ([]ProjectVersion, error) {
+	rows, err := s.db.Query(`SELECT id,project_id,name,created_at FROM project_versions WHERE project_id=? ORDER BY created_at DESC`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []ProjectVersion{}
+	for rows.Next() {
+		var v ProjectVersion
+		if err := rows.Scan(&v.ID, &v.ProjectID, &v.Name, &v.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) GetVersion(id string) (ProjectVersion, []byte, error) {
+	var v ProjectVersion
+	var data string
+	err := s.db.QueryRow(`SELECT id,project_id,name,created_at,data_json FROM project_versions WHERE id=?`, id).
+		Scan(&v.ID, &v.ProjectID, &v.Name, &v.CreatedAt, &data)
+	return v, []byte(data), err
+}
+
+func (a *API) buildExport(projectID string) (ProjectExport, error) {
+	p, err := a.store.GetProject(projectID)
+	if err != nil {
+		return ProjectExport{}, err
+	}
+	pous, err := a.store.ListPous(projectID)
+	if err != nil {
+		return ProjectExport{}, err
+	}
+	vars := []Variable{}
+	for _, pou := range pous {
+		list, err := a.store.ListVariables(pou.ID)
+		if err == nil {
+			vars = append(vars, list...)
+		}
+	}
+	return ProjectExport{Schema: "nexus.dcs.platform/1", Project: p, Pous: pous, Variables: vars}, nil
+}
+
+func (a *API) saveVersion(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name string `json:"name"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&in)
+	exp, err := a.buildExport(r.PathValue("id"))
+	if err != nil {
+		writeErr(w, 404, "E_NOT_FOUND", "project not found")
+		return
+	}
+	data, _ := json.Marshal(exp)
+	v, err := a.store.SaveVersion(r.PathValue("id"), in.Name, data)
+	if err != nil {
+		writeErr(w, 500, "E_DB", err.Error())
+		return
+	}
+	writeJSON(w, 201, v)
+}
+
+func (a *API) listVersions(w http.ResponseWriter, r *http.Request) {
+	list, err := a.store.ListVersions(r.PathValue("id"))
+	if err != nil {
+		writeErr(w, 500, "E_DB", err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"versions": list})
+}
+
+func (a *API) restoreVersion(w http.ResponseWriter, r *http.Request) {
+	_, data, err := a.store.GetVersion(r.PathValue("vid"))
+	if err != nil {
+		writeErr(w, 404, "E_NOT_FOUND", "version not found")
+		return
+	}
+	var exp ProjectExport
+	if err := json.Unmarshal(data, &exp); err != nil {
+		writeErr(w, 400, "E_VERSION", "corrupt version")
+		return
+	}
+	exp.Project.Name = exp.Project.Name + " (restored)"
+	p, err := a.importProjectData(exp)
+	if err != nil {
+		writeErr(w, 400, "E_IMPORT", err.Error())
+		return
+	}
+	writeJSON(w, 201, p)
+}
