@@ -157,11 +157,6 @@ func (a *API) onlineProject(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "E_DB", err.Error())
 		return
 	}
-	io, err := readIO()
-	if err != nil {
-		writeErr(w, 502, "E_IO", err.Error())
-		return
-	}
 	type row struct {
 		Name    string  `json:"name"`
 		Type    string  `json:"type"`
@@ -169,14 +164,37 @@ func (a *API) onlineProject(w http.ResponseWriter, r *http.Request) {
 		Binding string  `json:"binding"`
 		Value   float64 `json:"value"`
 		OK      bool    `json:"ok"`
+		Quality string  `json:"quality"`
 	}
 	out := []row{}
+	io, ioErr := readIO()
+	ts := ""
+	if ioErr == nil {
+		ts = io.TS
+	}
 	for _, p := range pous {
 		vars, _ := a.store.ListVariables(p.ID)
 		for _, v := range vars {
-			val, ok := pointValue(io, v.Binding)
-			out = append(out, row{Name: v.Name, Type: v.Type, Scope: v.Scope, Binding: v.Binding, Value: val, OK: ok})
+			row := row{Name: v.Name, Type: v.Type, Scope: v.Scope, Binding: v.Binding}
+			if v.Binding == "" {
+				row.Quality = "unbound"
+			} else if ioErr != nil {
+				row.Quality = "unreachable"
+			} else if val, ok := pointValue(io, v.Binding); !ok {
+				row.Quality = "bad-point"
+			} else {
+				row.Value, row.OK, row.Quality = val, true, "good"
+			}
+			out = append(out, row)
 		}
 	}
-	writeJSON(w, 200, map[string]any{"variables": out, "ts": io.TS})
+	if ioErr != nil {
+		ts = ""
+	}
+	writeJSON(w, 200, map[string]any{"variables": out, "ts": ts, "error": func() string {
+		if ioErr != nil {
+			return ioErr.Error()
+		}
+		return ""
+	}()})
 }

@@ -106,7 +106,30 @@ func splitPou(body string) (head string, stmts []string, tail string) {
 	return head, mid, tail
 }
 
+func bindingMatches(typ, binding string) bool {
+	if binding == "" {
+		return true
+	}
+	if len(binding) < 3 {
+		return false
+	}
+	prefix := binding[:2]
+	boolVar := strings.EqualFold(typ, "BOOL")
+	if boolVar {
+		return prefix == "DI" || prefix == "DO"
+	}
+	if prefix != "AI" && prefix != "AO" {
+		return false
+	}
+	return true
+}
+
 func (s *Store) UpdateVariables(pouID string, vars []Variable) (Pou, []Variable, error) {
+	for _, v := range vars {
+		if !bindingMatches(v.Type, v.Binding) {
+			return Pou{}, nil, fmt.Errorf("binding %s 与变量 %s(%s) 类型不匹配", v.Binding, v.Name, v.Type)
+		}
+	}
 	p, err := s.GetPou(pouID)
 	if err != nil {
 		return Pou{}, nil, err

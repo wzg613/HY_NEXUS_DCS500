@@ -48,12 +48,12 @@ export class PlatformApi {
       method: 'PUT', body: JSON.stringify({ variables }),
     });
   }
-  download(projectId: string) {
+  download(projectId: string, pouName: string) {
     return this.req<{ ok: boolean; pou: string; inputs: number; outputs: number; package: string }>(
-      `/projects/${projectId}/download`, { method: 'POST', body: '{}' });
+      `/projects/${projectId}/download`, { method: 'POST', body: JSON.stringify({ pouName }) });
   }
   online(projectId: string) {
-    return this.req<{ ts: string; variables: { name: string; type: string; scope: string; binding: string; value: number; ok: boolean }[] }>(
+    return this.req<{ ts: string; error?: string; variables: { name: string; type: string; scope: string; binding: string; value: number; ok: boolean; quality: string }[] }>(
       `/projects/${projectId}/online`);
   }
   references(projectId: string, name: string) {

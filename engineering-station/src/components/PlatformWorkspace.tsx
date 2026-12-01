@@ -12,7 +12,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [variables, setVariables] = useState<PlatformVariable[]>([]);
   const [refs, setRefs] = useState<{ pouName: string; line: number; text: string }[]>([]);
   const [io, setIo] = useState<IoSnapshot | null>(null);
-  const [online, setOnline] = useState<Record<string, number>>({});
+  const [online, setOnline] = useState<Record<string, { value: number; quality: string }>>({});
   const [pou, setPou] = useState<PlatformPou | null>(null);
   const [diags, setDiags] = useState<PlatformDiag[]>([]);
   const [pkg, setPkg] = useState('');
@@ -39,8 +39,8 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
         const [v, o] = await Promise.all([ctrlApi.io(), api.online(project!.id)]);
         if (stop) return;
         setIo(v);
-        const map: Record<string, number> = {};
-        for (const row of o.variables ?? []) if (row.ok) map[row.name] = row.value;
+        const map: Record<string, { value: number; quality: string }> = {};
+        for (const row of o.variables ?? []) map[row.name] = { value: row.value, quality: row.quality };
         setOnline(map);
       } catch { /* 静默 */ }
     }
@@ -148,7 +148,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     if (!project) return;
     setBusy(true); setError(''); setMsg('');
     try {
-      const r = await api.download(project.id);
+      const r = await api.download(project.id, pou?.name ?? '');
       setPkg(r.package);
       setMsg(`已下载并激活：${r.pou}（${r.inputs} 入 / ${r.outputs} 出）`);
     } catch (e) { setError(`下载失败：${(e as Error).message}`); } finally { setBusy(false); }
@@ -260,10 +260,13 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
                         <select className="input" value={v.binding ?? ''}
                                 onChange={(e) => patchVar(i, { binding: e.target.value })}>
                           <option value="">—</option>
-                          {['DI0','DI1','DI2','DI3','DI4','DI5','DI6','DI7','AI0','AI1','AI2','AI3','AI4','AI5','AI6','AI7','DO0','DO1','DO2','DO3','DO4','DO5','DO6','DO7','AO0','AO1','AO2','AO3','AO4','AO5','AO6','AO7'].map((p) => <option key={p}>{p}</option>)}
+                          {(v.type.toUpperCase() === 'BOOL'
+                            ? Array.from({ length: 16 }, (_, k) => `DI${k}`).concat(Array.from({ length: 16 }, (_, k) => `DO${k}`))
+                            : Array.from({ length: 8 }, (_, k) => `AI${k}`).concat(Array.from({ length: 8 }, (_, k) => `AO${k}`))
+                          ).map((p) => <option key={p}>{p}</option>)}
                         </select>
                       </td>
-                      <td>{online[v.name] !== undefined ? online[v.name].toFixed(3) : '-'}</td>
+                      <td>{online[v.name]?.quality === 'good' ? online[v.name].value.toFixed(3) : (online[v.name]?.quality ?? '-')}</td>
                       <td><input className="input" style={{ width: 50 }} value={v.init ?? ''}
                                  onChange={(e) => patchVar(i, { init: e.target.value })} /></td>
                       <td><input className="input" style={{ width: 70 }} value={v.comment ?? ''}

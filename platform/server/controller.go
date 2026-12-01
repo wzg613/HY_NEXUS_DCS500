@@ -60,6 +60,10 @@ func (a *API) downloadProject(w http.ResponseWriter, r *http.Request) {
 	for _, p := range pous {
 		sources = append(sources, p.Body)
 	}
+	var reqBody struct {
+		PouName string `json:"pouName"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&reqBody)
 	results, diags := compilerCompile(sources)
 	if diags.HasErrors() {
 		writeJSON(w, 400, map[string]any{"ok": false, "results": results})
@@ -67,8 +71,11 @@ func (a *API) downloadProject(w http.ResponseWriter, r *http.Request) {
 	}
 	var pkg []byte
 	var pkgPou string
-	for i, res := range results {
+	for _, res := range results {
 		if res.Pou == nil || res.Pou.Kind != "PROGRAM" {
+			continue
+		}
+		if reqBody.PouName != "" && res.Pou.Name != reqBody.PouName {
 			continue
 		}
 		b, err := nscEmit(res)
@@ -78,7 +85,6 @@ func (a *API) downloadProject(w http.ResponseWriter, r *http.Request) {
 		}
 		pkg = b
 		pkgPou = res.Pou.Name
-		_ = i
 		break
 	}
 	if pkg == nil {
