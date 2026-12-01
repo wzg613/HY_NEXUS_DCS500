@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import StEditor from './StEditor';
+import DeviceDialog from './DeviceDialog';
 import { PlatformApi, PlatformDevice, PlatformDiag, PlatformPou, PlatformPouResult, PlatformProject, PlatformVariable } from '../services/platform';
 import { api as ctrlApi, IoSnapshot } from '../services/api';
 
@@ -11,6 +12,8 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [pous, setPous] = useState<PlatformPou[]>([]);
   const [variables, setVariables] = useState<PlatformVariable[]>([]);
   const [devices, setDevices] = useState<PlatformDevice[]>([]);
+  const [deviceDraft, setDeviceDraft] = useState<PlatformDevice | null>(null);
+  const [deviceOpen, setDeviceOpen] = useState(false);
   const [refs, setRefs] = useState<{ pouName: string; line: number; text: string }[]>([]);
   const [io, setIo] = useState<IoSnapshot | null>(null);
   const [online, setOnline] = useState<Record<string, { value: number; quality: string }>>({});
@@ -143,22 +146,27 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     } catch (e) { setError((e as Error).message); }
   }
 
-  async function addModbusDevice() {
+  function openAddDevice() {
+    setDeviceDraft(null); setDeviceOpen(true);
+  }
+
+  function openEditDevice(d: PlatformDevice) {
+    setDeviceDraft(d); setDeviceOpen(true);
+  }
+
+  async function saveDevice(data: Partial<PlatformDevice>) {
     if (!project) return;
-    const name = window.prompt('设备名称', 'PLC1');
-    if (!name) return;
-    const host = window.prompt('IP 地址', '192.168.1.10');
-    if (!host) return;
-    const port = window.prompt('端口', '502');
-    const unit = window.prompt('站号 Unit ID', '1');
     try {
-      const d = await api.createDevice(project.id, {
-        name, type: 'modbus-tcp', protocol: 'modbus-tcp',
-        address: `${host}:${port || '502'}`,
-        params: JSON.stringify({ unitId: Number(unit) || 1 }),
-      });
-      setDevices((list) => [...list, d]);
-      setMsg(`已添加设备 ${d.name}`);
+      if (deviceDraft) {
+        const d = await api.updateDevice(deviceDraft.id, data);
+        setDevices((list) => list.map((x) => (x.id === d.id ? d : x)));
+        setMsg(`已更新设备 ${d.name}`);
+      } else {
+        const d = await api.createDevice(project.id, data);
+        setDevices((list) => [...list, d]);
+        setMsg(`已添加设备 ${d.name}`);
+      }
+      setDeviceOpen(false);
     } catch (e) { setError((e as Error).message); }
   }
 
@@ -266,14 +274,14 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
             <div className="node group">设备 <span className="badge">{devices.length}</span></div>
             <ul className="list">
               {devices.map((d) => (
-                <li key={d.id} onClick={() => setMsg(`${d.name} · ${d.protocol} · ${d.address}`)}>
+                <li key={d.id} onClick={() => openEditDevice(d)}>
                   <span className="name">{d.name}</span>
                   <span className="chip">{d.protocol}</span>
                   <button className="mini" onClick={(e) => { e.stopPropagation(); removeDevice(d); }}>×</button>
                 </li>
               ))}
             </ul>
-            <button className="btn" onClick={addModbusDevice} disabled={!project}>+ Modbus TCP</button>
+            <button className="btn" onClick={openAddDevice} disabled={!project}>+ 添加设备</button>
             <div className="node group">POUs</div>
             <ul className="list">
               {pous.map((p) => (
@@ -384,6 +392,9 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
           </div>
         </aside>
       </main>
+      {deviceOpen && (
+        <DeviceDialog device={deviceDraft} onSave={saveDevice} onCancel={() => setDeviceOpen(false)} />
+      )}
     </div>
   );
 }

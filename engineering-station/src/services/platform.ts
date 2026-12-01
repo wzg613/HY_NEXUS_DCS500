@@ -62,6 +62,9 @@ export class PlatformApi {
   createDevice(projectId: string, d: Partial<PlatformDevice>) {
     return this.req<PlatformDevice>(`/projects/${projectId}/devices`, { method: 'POST', body: JSON.stringify(d) });
   }
+  updateDevice(id: string, d: Partial<PlatformDevice>) {
+    return this.req<PlatformDevice>(`/devices/${id}`, { method: 'PUT', body: JSON.stringify(d) });
+  }
   deleteDevice(id: string) { return this.req<{ ok: boolean }>(`/devices/${id}`, { method: 'DELETE' }); }
   online(projectId: string) {
     return this.req<{ ts: string; error?: string; variables: { name: string; type: string; scope: string; binding: string; value: number; ok: boolean; quality: string }[] }>(
