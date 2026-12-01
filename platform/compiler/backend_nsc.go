@@ -54,7 +54,7 @@ func encodeNSC(pou *Pou, ir *IR) ([]byte, error) {
 			vmInstr{op: 5, arg: hidden},        // StoreLocal init_done
 		)
 		for _, init := range ir.InitLocals {
-			v, err := parseConst(init.Value)
+			v, err := EvalConst(init.Value)
 			if err != nil {
 				return nil, err
 			}

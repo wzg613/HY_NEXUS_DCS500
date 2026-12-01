@@ -156,3 +156,4 @@ platform/compiler/.tmp/
 platform/compiler/.bin/
 platform/server/.bin/
 platform/server/.data/
+platform/**/.gotmp/

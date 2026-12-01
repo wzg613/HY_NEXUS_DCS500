@@ -75,6 +75,9 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "store init: %s\n", err.c_str());
     return 1;
   }
+  if (!store.RestoreLocals(&err)) {
+    std::fprintf(stderr, "restore locals: %s\n", err.c_str());
+  }
   nexus::ctrl::ProgramHttpServer server(&store);
   server.SetToken(token);
   if (!server.Start(port, &err)) {
@@ -126,6 +129,8 @@ int main(int argc, char** argv) {
   while (!g_stop) std::this_thread::sleep_for(std::chrono::milliseconds(200));
   if (ctrlThread.joinable()) ctrlThread.join();
   if (modbusOn) slave.Stop();
+  std::string lerr;
+  store.SnapshotLocals(&lerr);
   server.Stop();
   return 0;
 }

@@ -346,5 +346,50 @@ bool ProgramStore::Bindings(std::uint32_t id, std::vector<std::string>* inputs,
   return true;
 }
 
+
+bool ProgramStore::SnapshotLocals(std::string* error) {
+  Program* p = Current();
+  if (p == nullptr) return true;
+  const std::string path = dir_ + "/locals.bin";
+  const std::string tmp = path + ".tmp";
+  FILE* f = std::fopen(tmp.c_str(), "wb");
+  if (f == nullptr) { if (error) *error = "E_LOCALS: open"; return false; }
+  const std::uint32_t id = CurrentId();
+  const std::uint32_t count = static_cast<std::uint32_t>(p->LocalCount());
+  bool ok = std::fwrite("NXL1", 1, 4, f) == 4 &&
+            std::fwrite(&id, sizeof(id), 1, f) == 1 &&
+            std::fwrite(&count, sizeof(count), 1, f) == 1;
+  for (std::uint32_t i = 0; ok && i < count; ++i) {
+    const double v = p->Local(i);
+    ok = std::fwrite(&v, sizeof(v), 1, f) == 1;
+  }
+  if (ok) { std::fflush(f); ::fsync(::fileno(f)); }
+  std::fclose(f);
+  if (!ok) { ::unlink(tmp.c_str()); if (error) *error = "E_LOCALS: write"; return false; }
+  return ::rename(tmp.c_str(), path.c_str()) == 0;
+}
+
+bool ProgramStore::RestoreLocals(std::string* error) {
+  const std::string path = dir_ + "/locals.bin";
+  FILE* f = std::fopen(path.c_str(), "rb");
+  if (f == nullptr) { if (errno == ENOENT) return true; if (error) *error = "E_LOCALS: open"; return false; }
+  char magic[4] = {};
+  std::uint32_t id = 0, count = 0;
+  bool ok = std::fread(magic, 1, 4, f) == 4 && std::memcmp(magic, "NXL1", 4) == 0 &&
+            std::fread(&id, sizeof(id), 1, f) == 1 && std::fread(&count, sizeof(count), 1, f) == 1;
+  Program* p = Current();
+  if (!ok || p == nullptr || id != CurrentId() || count != p->LocalCount()) {
+    std::fclose(f);
+    return true;
+  }
+  for (std::uint32_t i = 0; i < count; ++i) {
+    double v = 0.0;
+    if (std::fread(&v, sizeof(v), 1, f) != 1) break;
+    p->SetLocal(i, v);
+  }
+  std::fclose(f);
+  return true;
+}
+
 }  // namespace ctrl
 }  // namespace nexus

@@ -114,6 +114,9 @@ class Program {
   std::uint64_t FaultCount() const noexcept { return faultCount_; }
   std::size_t InstructionCount() const noexcept { return code_.size(); }
   std::size_t OutputCount() const noexcept { return outputCount_; }
+  std::size_t LocalCount() const noexcept { return localCount_; }
+  double Local(std::size_t i) const noexcept { return i < localCount_ ? locals_[i] : 0.0; }
+  void SetLocal(std::size_t i, double v) noexcept { if (i < localCount_) locals_[i] = v; }
 
  private:
   void ResetRuntime() noexcept;
