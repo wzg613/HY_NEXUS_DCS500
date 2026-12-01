@@ -34,7 +34,7 @@ export default function VersionsDialog(props: {
   }
 
   async function restore(v: Version) {
-    if (!window.confirm(`恢复版本 ${v.name}？将创建副本项目。`)) return;
+    if (!window.confirm(`恢复版本 ${v.name}？将覆盖当前项目内容。`)) return;
     try { const p = await api.restoreVersion(props.project.id, v.id); props.onRestored(p); }
     catch (e) { setError((e as Error).message); }
   }

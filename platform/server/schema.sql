@@ -112,3 +112,9 @@ CREATE TABLE IF NOT EXISTS users (
   role TEXT NOT NULL,
   password_hash TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS library_deps (
+  library_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  version TEXT NOT NULL
+);

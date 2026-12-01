@@ -61,7 +61,13 @@ func (a *API) buildExport(projectID string) (ProjectExport, error) {
 			vars = append(vars, list...)
 		}
 	}
-	return ProjectExport{Schema: "nexus.dcs.platform/1", Project: p, Pous: pous, Variables: vars}, nil
+	devices, _ := a.store.ListDevices(projectID)
+	points := []DevicePoint{}
+	for _, d := range devices {
+		list, _ := a.store.ListPoints(d.ID)
+		points = append(points, list...)
+	}
+	return ProjectExport{Schema: "nexus.dcs.platform/1", Project: p, Pous: pous, Variables: vars, Devices: devices, Points: points}, nil
 }
 
 func (a *API) saveVersion(w http.ResponseWriter, r *http.Request) {
@@ -103,11 +109,15 @@ func (a *API) restoreVersion(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "E_VERSION", "corrupt version")
 		return
 	}
-	exp.Project.Name = exp.Project.Name + " (restored)"
-	p, err := a.importProjectData(exp)
+	p, err := a.store.GetProject(r.PathValue("id"))
+	if err != nil {
+		writeErr(w, 404, "E_NOT_FOUND", "project not found")
+		return
+	}
+	out, err := a.importInto(p, exp)
 	if err != nil {
 		writeErr(w, 400, "E_IMPORT", err.Error())
 		return
 	}
-	writeJSON(w, 201, p)
+	writeJSON(w, 200, out)
 }

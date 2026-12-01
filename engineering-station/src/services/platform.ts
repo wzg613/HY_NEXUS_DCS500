@@ -100,9 +100,9 @@ export class PlatformApi {
     return this.req<{ added: string[]; removed: string[]; changed: string[] }>(`/projects/${projectId}/versions/${versionId}/diff`);
   }
   listLibraries(projectId: string) {
-    return this.req<{ libraries: { id: string; name: string; version: string; content: string }[] }>(`/projects/${projectId}/libraries`);
+    return this.req<{ libraries: { id: string; name: string; version: string; content: string; dependencies?: string[] }[] }>(`/projects/${projectId}/libraries`);
   }
-  createLibrary(projectId: string, l: { name: string; version: string; content?: string }) {
+  createLibrary(projectId: string, l: { name: string; version: string; content?: string; dependencies?: string[] }) {
     return this.req<{ id: string }>(`/projects/${projectId}/libraries`, { method: 'POST', body: JSON.stringify(l) });
   }
   deleteLibrary(id: string) { return this.req<{ ok: boolean }>(`/libraries/${id}`, { method: 'DELETE' }); }

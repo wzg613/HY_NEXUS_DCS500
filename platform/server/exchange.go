@@ -9,31 +9,21 @@ import (
 var errBadProject = errors.New("project name required")
 
 type ProjectExport struct {
-	Schema    string     `json:"schema"`
-	Project   Project    `json:"project"`
-	Pous      []Pou      `json:"pous"`
-	Variables []Variable `json:"variables"`
+	Schema    string        `json:"schema"`
+	Project   Project       `json:"project"`
+	Pous      []Pou         `json:"pous"`
+	Variables []Variable    `json:"variables"`
+	Devices   []Device      `json:"devices"`
+	Points    []DevicePoint `json:"devicePoints"`
 }
 
 func (a *API) exportProject(w http.ResponseWriter, r *http.Request) {
-	p, err := a.store.GetProject(r.PathValue("id"))
+	exp, err := a.buildExport(r.PathValue("id"))
 	if err != nil {
 		writeErr(w, 404, "E_NOT_FOUND", "project not found")
 		return
 	}
-	pous, err := a.store.ListPous(p.ID)
-	if err != nil {
-		writeErr(w, 500, "E_DB", err.Error())
-		return
-	}
-	vars := []Variable{}
-	for _, pou := range pous {
-		list, err := a.store.ListVariables(pou.ID)
-		if err == nil {
-			vars = append(vars, list...)
-		}
-	}
-	writeJSON(w, 200, ProjectExport{Schema: "nexus.dcs.platform/1", Project: p, Pous: pous, Variables: vars})
+	writeJSON(w, 200, exp)
 }
 
 func (a *API) importProject(w http.ResponseWriter, r *http.Request) {
@@ -58,23 +48,34 @@ func (a *API) importProjectData(in ProjectExport) (Project, error) {
 	if err != nil {
 		return Project{}, err
 	}
+	return a.importInto(p, in)
+}
+
+func (a *API) importInto(p Project, in ProjectExport) (Project, error) {
+	// 清空现有内容（原地恢复）
+	_, _ = a.store.db.Exec(`DELETE FROM device_points WHERE device_id IN (SELECT id FROM devices WHERE project_id=?)`, p.ID)
+	_, _ = a.store.db.Exec(`DELETE FROM devices WHERE project_id=?`, p.ID)
+	_, _ = a.store.db.Exec(`DELETE FROM variables WHERE project_id=?`, p.ID)
+	_, _ = a.store.db.Exec(`DELETE FROM pous WHERE project_id=?`, p.ID)
+
 	idMap := map[string]string{}
-	first := ""
 	for _, pou := range in.Pous {
 		created, err := a.store.CreatePou(Pou{ProjectID: p.ID, Name: pou.Name, Kind: pou.Kind, Language: pou.Language, Body: pou.Body})
 		if err != nil {
-			return Project{}, err
+			return p, err
 		}
 		idMap[pou.ID] = created.ID
-		if first == "" {
-			first = created.ID
-		}
 	}
 	grouped := map[string][]Variable{}
 	for _, v := range in.Variables {
 		nid := idMap[v.PouID]
+		if nid == "" && len(idMap) == 1 {
+			for _, x := range idMap {
+				nid = x
+			}
+		}
 		if nid == "" {
-			nid = first
+			continue
 		}
 		v.ID = ""
 		v.ProjectID = p.ID
@@ -83,7 +84,26 @@ func (a *API) importProjectData(in ProjectExport) (Project, error) {
 	}
 	for pouID, vs := range grouped {
 		if _, _, err := a.store.UpdateVariables(pouID, vs); err != nil {
-			return Project{}, err
+			return p, err
+		}
+	}
+	devMap := map[string]string{}
+	for _, d := range in.Devices {
+		nd, err := a.store.CreateDevice(Device{ProjectID: p.ID, Name: d.Name, Type: d.Type, Protocol: d.Protocol, Address: d.Address, Params: d.Params, ByteOrder: d.ByteOrder, WordOrder: d.WordOrder})
+		if err != nil {
+			return p, err
+		}
+		devMap[d.ID] = nd.ID
+	}
+	for _, pt := range in.Points {
+		nd := devMap[pt.DeviceID]
+		if nd == "" {
+			continue
+		}
+		pt.ID = ""
+		pt.DeviceID = nd
+		if _, err := a.store.CreatePoint(pt); err != nil {
+			return p, err
 		}
 	}
 	return p, nil

@@ -3,7 +3,7 @@ import { PlatformApi, PlatformProject } from '../services/platform';
 
 const api = new PlatformApi();
 
-interface Lib { id: string; name: string; version: string; content: string; }
+interface Lib { id: string; name: string; version: string; content: string; dependencies?: string[]; }
 
 export default function LibraryDialog(props: { project: PlatformProject; onClose: () => void }) {
   const [libs, setLibs] = useState<Lib[]>([]);
@@ -19,7 +19,10 @@ export default function LibraryDialog(props: { project: PlatformProject; onClose
     const name = window.prompt('库名称', 'MyLib');
     if (!name) return;
     const version = window.prompt('版本', '1.0.0') || '1.0.0';
-    try { await api.createLibrary(props.project.id, { name, version, content: '' }); await load(); }
+    const content = window.prompt('内容（可选）', '') || '';
+    const deps = window.prompt('依赖（逗号分隔，如 LibA@1.0.0）', '') || '';
+    const dependencies = deps.split(',').map((x) => x.trim()).filter(Boolean);
+    try { await api.createLibrary(props.project.id, { name, version, content, dependencies }); await load(); }
     catch (e) { setError((e as Error).message); }
   }
 
@@ -39,13 +42,13 @@ export default function LibraryDialog(props: { project: PlatformProject; onClose
         </div>
         {error && <div className="error">{error}</div>}
         <table className="table">
-          <thead><tr><th>名称</th><th>版本</th><th></th></tr></thead>
+          <thead><tr><th>名称</th><th>版本</th><th>依赖</th><th></th></tr></thead>
           <tbody>
             {libs.map((l) => (
-              <tr key={l.id}><td>{l.name}</td><td>{l.version}</td>
+              <tr key={l.id}><td>{l.name}</td><td>{l.version}</td><td>{(l.dependencies ?? []).join(', ')}</td>
                 <td><button className="mini" onClick={() => remove(l)}>×</button></td></tr>
             ))}
-            {libs.length === 0 && <tr><td colSpan={3} className="empty">暂无库</td></tr>}
+            {libs.length === 0 && <tr><td colSpan={4} className="empty">暂无库</td></tr>}
           </tbody>
         </table>
       </div>

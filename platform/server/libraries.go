@@ -3,14 +3,16 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 )
 
 type Library struct {
-	ID        string `json:"id"`
-	ProjectID string `json:"projectId"`
-	Name      string `json:"name"`
-	Version   string `json:"version"`
-	Content   string `json:"content"`
+	ID           string   `json:"id"`
+	ProjectID    string   `json:"projectId"`
+	Name         string   `json:"name"`
+	Version      string   `json:"version"`
+	Content      string   `json:"content"`
+	Dependencies []string `json:"dependencies,omitempty"`
 }
 
 func (s *Store) ListLibraries(projectID string) ([]Library, error) {
@@ -18,16 +20,30 @@ func (s *Store) ListLibraries(projectID string) ([]Library, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := []Library{}
 	for rows.Next() {
 		var l Library
 		if err := rows.Scan(&l.ID, &l.ProjectID, &l.Name, &l.Version, &l.Content); err != nil {
+			rows.Close()
 			return nil, err
 		}
 		out = append(out, l)
 	}
-	return out, rows.Err()
+	rows.Close()
+	for i := range out {
+		dr, err := s.db.Query(`SELECT name || '@' || version FROM library_deps WHERE library_id=? ORDER BY name`, out[i].ID)
+		if err != nil {
+			continue
+		}
+		for dr.Next() {
+			var dep string
+			if dr.Scan(&dep) == nil {
+				out[i].Dependencies = append(out[i].Dependencies, dep)
+			}
+		}
+		dr.Close()
+	}
+	return out, nil
 }
 
 func (s *Store) CreateLibrary(l Library) (Library, error) {
@@ -36,7 +52,18 @@ func (s *Store) CreateLibrary(l Library) (Library, error) {
 	}
 	_, err := s.db.Exec(`INSERT INTO libraries(id,project_id,name,version,content) VALUES(?,?,?,?,?)`,
 		l.ID, l.ProjectID, l.Name, l.Version, l.Content)
-	return l, err
+	if err != nil {
+		return l, err
+	}
+	for _, dep := range l.Dependencies {
+		parts := strings.SplitN(dep, "@", 2)
+		name, ver := parts[0], ""
+		if len(parts) == 2 {
+			ver = parts[1]
+		}
+		_, _ = s.db.Exec(`INSERT INTO library_deps(library_id,name,version) VALUES(?,?,?)`, l.ID, name, ver)
+	}
+	return l, nil
 }
 
 func (s *Store) DeleteLibrary(id string) error {
