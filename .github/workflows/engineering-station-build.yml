@@ -37,7 +37,7 @@ jobs:
           npm run tauri build > tauri-build.log 2>&1
           rc=$?
           if [ $rc -ne 0 ]; then
-            tail -40 tauri-build.log | while IFS= read -r line; do echo "::error title=tauri::$line"; done
+            grep -iE 'error(\[|:)|failed|panic|fatal|cannot' tauri-build.log | tail -40 | while IFS= read -r line; do echo "::error title=tauri::$line"; done; tail -5 tauri-build.log | while IFS= read -r line; do echo "::error title=tauri-tail::$line"; done
             exit $rc
           fi
       - uses: actions/upload-artifact@v4
