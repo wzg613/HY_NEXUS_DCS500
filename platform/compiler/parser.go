@@ -281,3 +281,10 @@ func containsDot(s string) bool {
 	}
 	return false
 }
+
+// Parse 导出解析入口。
+func Parse(src string) (*Pou, Diagnostics) {
+	p := NewParser(src)
+	pou, ds := p.Parse()
+	return pou, append(ds, p.lex.Diagnostics()...)
+}
