@@ -139,3 +139,30 @@ func splitAddr(addr string) (string, string, bool) {
 	}
 	return "", "", false
 }
+
+func decode16(r uint16, byteOrder string) uint16 {
+	if byteOrder == "BA" {
+		return r<<8 | r>>8
+	}
+	return r
+}
+
+func decode32(r0, r1 uint16, byteOrder, wordOrder string) uint32 {
+	if wordOrder == "BA" {
+		r0, r1 = r1, r0
+	}
+	r0 = decode16(r0, byteOrder)
+	r1 = decode16(r1, byteOrder)
+	return uint32(r0)<<16 | uint32(r1)
+}
+
+func encode16(v uint16, byteOrder string) uint16 { return decode16(v, byteOrder) }
+
+func encode32(v uint32, byteOrder, wordOrder string) (uint16, uint16) {
+	r0 := encode16(uint16(v>>16), byteOrder)
+	r1 := encode16(uint16(v), byteOrder)
+	if wordOrder == "BA" {
+		r0, r1 = r1, r0
+	}
+	return r0, r1
+}

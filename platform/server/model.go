@@ -43,12 +43,14 @@ type Device struct {
 }
 
 type DevicePoint struct {
-	ID       string  `json:"id"`
-	DeviceID string  `json:"deviceId"`
-	Name     string  `json:"name"`
-	Function string  `json:"function"` // coil/discrete/holding/input
-	Address  int     `json:"address"`
-	Type     string  `json:"type"` // bool/int16/uint16/int32/uint32/float32
-	Scale    float64 `json:"scale"`
-	Unit     string  `json:"unit"`
+	ID        string  `json:"id"`
+	DeviceID  string  `json:"deviceId"`
+	Name      string  `json:"name"`
+	Function  string  `json:"function"` // coil/discrete/holding/input
+	Address   int     `json:"address"`
+	Type      string  `json:"type"` // bool/int16/uint16/int32/uint32/float32
+	Scale     float64 `json:"scale"`
+	Unit      string  `json:"unit"`
+	ByteOrder string  `json:"byteOrder"`
+	WordOrder string  `json:"wordOrder"`
 }

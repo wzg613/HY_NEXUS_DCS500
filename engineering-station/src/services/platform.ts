@@ -74,6 +74,11 @@ export class PlatformApi {
     return this.req<{ ts: string; points: { id: string; name: string; value: number; ok: boolean; error?: string }[] }>(
       `/devices/${id}/values`);
   }
+  writePoint(deviceId: string, pointId: string, value: number) {
+    return this.req<{ ok: boolean; error?: string }>(`/devices/${deviceId}/write`, {
+      method: 'POST', body: JSON.stringify({ pointId, value }),
+    });
+  }
   testDevice(id: string) { return this.req<{ ok: boolean; value?: number; error?: string; ms: number }>(`/devices/${id}/test`, { method: 'POST', body: '{}' }); }
   deleteDevice(id: string) { return this.req<{ ok: boolean }>(`/devices/${id}`, { method: 'DELETE' }); }
   online(projectId: string) {
@@ -110,5 +115,5 @@ export interface PlatformDevice {
 export interface DevicePoint {
   id: string; deviceId: string; name: string;
   function: string; address: number; type: string;
-  scale: number; unit: string;
+  scale: number; unit: string; byteOrder?: string; wordOrder?: string;
 }

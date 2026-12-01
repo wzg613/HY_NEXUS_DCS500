@@ -78,5 +78,7 @@ CREATE TABLE IF NOT EXISTS device_points (
   address INTEGER NOT NULL,
   type TEXT NOT NULL,
   scale REAL NOT NULL DEFAULT 1,
-  unit TEXT
+  unit TEXT,
+  byte_order TEXT NOT NULL DEFAULT 'AB',
+  word_order TEXT NOT NULL DEFAULT 'AB'
 );

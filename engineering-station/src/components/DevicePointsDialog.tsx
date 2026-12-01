@@ -11,6 +11,10 @@ export default function DevicePointsDialog(props: { device: PlatformDevice; onCl
   const [type, setType] = useState('float32');
   const [scale, setScale] = useState('1');
   const [unit, setUnit] = useState('');
+  const [byteOrder, setByteOrder] = useState('AB');
+  const [wordOrder, setWordOrder] = useState('AB');
+  const [writeVals, setWriteVals] = useState<Record<string, string>>({});
+  const [writeMsg, setWriteMsg] = useState('');
   const [test, setTest] = useState('');
   const [error, setError] = useState('');
   const [values, setValues] = useState<Record<string, { value: number; ok: boolean; error?: string }>>({});
@@ -40,7 +44,7 @@ export default function DevicePointsDialog(props: { device: PlatformDevice; onCl
   async function add() {
     try {
       const p = await api.createPoint(props.device.id, {
-        name, function: fn, address: Number(address) || 0, type, scale: Number(scale) || 1, unit,
+        name, function: fn, address: Number(address) || 0, type, scale: Number(scale) || 1, unit, byteOrder, wordOrder,
       });
       setPoints((list) => [...list, p]);
       setError('');
@@ -50,6 +54,15 @@ export default function DevicePointsDialog(props: { device: PlatformDevice; onCl
   async function remove(p: DevicePoint) {
     try { await api.deletePoint(p.id); setPoints((list) => list.filter((x) => x.id !== p.id)); }
     catch (e) { setError((e as Error).message); }
+  }
+
+  async function writePoint(p: DevicePoint) {
+    const v = Number(writeVals[p.id]);
+    if (!Number.isFinite(v)) { setWriteMsg('写值无效'); return; }
+    try {
+      const r = await api.writePoint(props.device.id, p.id, v);
+      setWriteMsg(r.ok ? `写入成功 ${p.name}=${v}` : `写入失败：${r.error}`);
+    } catch (e) { setWriteMsg(`写入失败：${(e as Error).message}`); }
   }
 
   async function runTest() {
@@ -66,18 +79,24 @@ export default function DevicePointsDialog(props: { device: PlatformDevice; onCl
         <div className="modal-actions" style={{ justifyContent: 'flex-start' }}>
           <button className="btn" onClick={runTest}>测试连接</button>
           {test && <span className="muted">{test}</span>}
+          {writeMsg && <span className="muted">{writeMsg}</span>}
           <span className="spacer" />
           <button className="btn" onClick={props.onClose}>关闭</button>
         </div>
         {error && <div className="error">{error}</div>}
         <table className="table">
-          <thead><tr><th>名称</th><th>功能</th><th>地址</th><th>类型</th><th>缩放</th><th>单位</th><th>值</th><th></th></tr></thead>
+          <thead><tr><th>名称</th><th>功能</th><th>地址</th><th>类型</th><th>字节/字序</th><th>值</th><th>写值</th><th></th></tr></thead>
           <tbody>
             {points.map((p) => (
               <tr key={p.id}>
                 <td>{p.name}</td><td>{p.function}</td><td>{p.address}</td>
-                <td>{p.type}</td><td>{p.scale}</td><td>{p.unit}</td>
+                <td>{p.type}</td><td>{p.byteOrder ?? 'AB'}/{p.wordOrder ?? 'AB'}</td>
                 <td>{values[p.id]?.ok ? values[p.id].value.toFixed(3) : (values[p.id]?.error ?? '-')}</td>
+                <td>
+                  <input className="input" style={{ width: 60 }} value={writeVals[p.id] ?? ''}
+                         onChange={(e) => setWriteVals((m) => ({ ...m, [p.id]: e.target.value }))} />
+                  <button className="mini" onClick={() => writePoint(p)}>写</button>
+                </td>
                 <td><button className="mini" onClick={() => remove(p)}>×</button></td>
               </tr>
             ))}
@@ -96,7 +115,9 @@ export default function DevicePointsDialog(props: { device: PlatformDevice; onCl
             <option value="int32">int32</option><option value="uint32">uint32</option><option value="float32">float32</option>
           </select>
           <input className="input" style={{ width: 60 }} placeholder="缩放" value={scale} onChange={(e) => setScale(e.target.value)} />
-          <input className="input" style={{ width: 60 }} placeholder="单位" value={unit} onChange={(e) => setUnit(e.target.value)} />
+          <input className="input" style={{ width: 50 }} placeholder="单位" value={unit} onChange={(e) => setUnit(e.target.value)} />
+          <select className="input" value={byteOrder} onChange={(e) => setByteOrder(e.target.value)}><option>AB</option><option>BA</option></select>
+          <select className="input" value={wordOrder} onChange={(e) => setWordOrder(e.target.value)}><option>AB</option><option>BA</option></select>
           <button className="btn primary" onClick={add}>添加</button>
         </div>
       </div>
