@@ -34,6 +34,7 @@ func (s *Store) migrate() error {
 		return err
 	}
 	_, _ = s.db.Exec(`ALTER TABLE variables ADD COLUMN binding TEXT NOT NULL DEFAULT ''`)
+	_, _ = s.db.Exec(`ALTER TABLE devices ADD COLUMN name TEXT NOT NULL DEFAULT ''`)
 	var n int
 	_ = s.db.QueryRow(`SELECT COUNT(*) FROM schema_version`).Scan(&n)
 	if n == 0 {

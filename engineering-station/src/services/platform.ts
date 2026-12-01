@@ -58,6 +58,11 @@ export class PlatformApi {
   importProject(data: unknown) {
     return this.req<PlatformProject>('/projects/import', { method: 'POST', body: JSON.stringify(data) });
   }
+  listDevices(projectId: string) { return this.req<{ devices: PlatformDevice[] }>(`/projects/${projectId}/devices`); }
+  createDevice(projectId: string, d: Partial<PlatformDevice>) {
+    return this.req<PlatformDevice>(`/projects/${projectId}/devices`, { method: 'POST', body: JSON.stringify(d) });
+  }
+  deleteDevice(id: string) { return this.req<{ ok: boolean }>(`/devices/${id}`, { method: 'DELETE' }); }
   online(projectId: string) {
     return this.req<{ ts: string; error?: string; variables: { name: string; type: string; scope: string; binding: string; value: number; ok: boolean; quality: string }[] }>(
       `/projects/${projectId}/online`);
@@ -83,3 +88,8 @@ export interface PlatformSymbol {
   kind: string; type: string; ownerId: string; refCount: number;
 }
 
+
+export interface PlatformDevice {
+  id: string; projectId: string; name: string;
+  type: string; protocol: string; address: string; params: string;
+}

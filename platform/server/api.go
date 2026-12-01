@@ -28,6 +28,10 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/projects/{id}/online", a.onlineProject)
 	mux.HandleFunc("GET /api/v1/projects/{id}/export", a.exportProject)
 	mux.HandleFunc("POST /api/v1/projects/import", a.importProject)
+	mux.HandleFunc("GET /api/v1/projects/{id}/devices", a.listDevices)
+	mux.HandleFunc("POST /api/v1/projects/{id}/devices", a.createDevice)
+	mux.HandleFunc("PUT /api/v1/devices/{id}", a.updateDevice)
+	mux.HandleFunc("DELETE /api/v1/devices/{id}", a.deleteDevice)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, 200, map[string]string{"status": "ok"})
 	})

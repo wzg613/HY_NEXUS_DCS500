@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import StEditor from './StEditor';
-import { PlatformApi, PlatformDiag, PlatformPou, PlatformPouResult, PlatformProject, PlatformVariable } from '../services/platform';
+import { PlatformApi, PlatformDevice, PlatformDiag, PlatformPou, PlatformPouResult, PlatformProject, PlatformVariable } from '../services/platform';
 import { api as ctrlApi, IoSnapshot } from '../services/api';
 
 const api = new PlatformApi();
@@ -10,6 +10,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [project, setProject] = useState<PlatformProject | null>(null);
   const [pous, setPous] = useState<PlatformPou[]>([]);
   const [variables, setVariables] = useState<PlatformVariable[]>([]);
+  const [devices, setDevices] = useState<PlatformDevice[]>([]);
   const [refs, setRefs] = useState<{ pouName: string; line: number; text: string }[]>([]);
   const [io, setIo] = useState<IoSnapshot | null>(null);
   const [online, setOnline] = useState<Record<string, { value: number; quality: string }>>({});
@@ -20,6 +21,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [downloaded, setDownloaded] = useState(false);
   const importRef = useRef<HTMLInputElement | null>(null);
 
   async function loadProjects() {
@@ -55,6 +57,8 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     try {
       const r = await api.listPous(p.id);
       setPous(r.pous ?? []);
+      const d = await api.listDevices(p.id);
+      setDevices(d.devices ?? []);
       if (r.pous.length) await selectPou(r.pous[0]);
     } catch (e) { setError((e as Error).message); }
   }
@@ -87,7 +91,14 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     setBusy(true); setError(''); setMsg('');
     try {
       const r = await api.updateVariables(pou.id, variables);
-      setPou(r.pou); setVariables(r.variables ?? []); setMsg('变量表已保存');
+      setPou(r.pou); setVariables(r.variables ?? []);
+      if (downloaded && project && pou) {
+        const d = await api.download(project.id, pou.name);
+        setPkg(d.package);
+        setMsg(`变量表已保存并重新下发：${d.pou}`);
+      } else {
+        setMsg('变量表已保存');
+      }
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
 
@@ -132,6 +143,33 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     } catch (e) { setError((e as Error).message); }
   }
 
+  async function addModbusDevice() {
+    if (!project) return;
+    const name = window.prompt('设备名称', 'PLC1');
+    if (!name) return;
+    const host = window.prompt('IP 地址', '192.168.1.10');
+    if (!host) return;
+    const port = window.prompt('端口', '502');
+    const unit = window.prompt('站号 Unit ID', '1');
+    try {
+      const d = await api.createDevice(project.id, {
+        name, type: 'modbus-tcp', protocol: 'modbus-tcp',
+        address: `${host}:${port || '502'}`,
+        params: JSON.stringify({ unitId: Number(unit) || 1 }),
+      });
+      setDevices((list) => [...list, d]);
+      setMsg(`已添加设备 ${d.name}`);
+    } catch (e) { setError((e as Error).message); }
+  }
+
+  async function removeDevice(d: PlatformDevice) {
+    if (!window.confirm(`删除设备 ${d.name}？`)) return;
+    try {
+      await api.deleteDevice(d.id);
+      setDevices((list) => list.filter((x) => x.id !== d.id));
+    } catch (e) { setError((e as Error).message); }
+  }
+
   async function newPou() {
     if (!project) return;
     const name = window.prompt('POU 名称', 'Main');
@@ -173,7 +211,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     setBusy(true); setError(''); setMsg('');
     try {
       const r = await api.download(project.id, pou?.name ?? '');
-      setPkg(r.package);
+      setPkg(r.package); setDownloaded(true);
       setMsg(`已下载并激活：${r.pou}（${r.inputs} 入 / ${r.outputs} 出）`);
     } catch (e) { setError(`下载失败：${(e as Error).message}`); } finally { setBusy(false); }
   }
@@ -225,6 +263,17 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
                 </li>
               ))}
             </ul>
+            <div className="node group">设备 <span className="badge">{devices.length}</span></div>
+            <ul className="list">
+              {devices.map((d) => (
+                <li key={d.id} onClick={() => setMsg(`${d.name} · ${d.protocol} · ${d.address}`)}>
+                  <span className="name">{d.name}</span>
+                  <span className="chip">{d.protocol}</span>
+                  <button className="mini" onClick={(e) => { e.stopPropagation(); removeDevice(d); }}>×</button>
+                </li>
+              ))}
+            </ul>
+            <button className="btn" onClick={addModbusDevice} disabled={!project}>+ Modbus TCP</button>
             <div className="node group">POUs</div>
             <ul className="list">
               {pous.map((p) => (

@@ -31,3 +31,13 @@ type Variable struct {
 	Comment   string `json:"comment,omitempty"`
 	Binding   string `json:"binding,omitempty"`
 }
+
+type Device struct {
+	ID        string `json:"id"`
+	ProjectID string `json:"projectId"`
+	Name      string `json:"name"`
+	Type      string `json:"type"`     // modbus-tcp / ethernet-ip / ...
+	Protocol  string `json:"protocol"` // modbus-tcp
+	Address   string `json:"address"`  // host:port
+	Params    string `json:"params"`   // JSON
+}
