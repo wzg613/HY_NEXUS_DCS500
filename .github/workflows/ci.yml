@@ -31,6 +31,30 @@ jobs:
       - run: go build ./...
       - run: go vet ./... || true
 
+  platform-compiler:
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: platform/compiler
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+      - run: go test ./...
+
+  platform-server:
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: platform/server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+      - run: go test ./...
+
   engineering:
     runs-on: ubuntu-22.04
     defaults:

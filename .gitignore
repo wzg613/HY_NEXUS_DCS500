@@ -147,3 +147,8 @@ src/manager/cmd/nexus-manager/nexus-manager
 # 运行时历史 journal 数据(不得入库)
 projects/*/history.json.journal.d/
 projects/*/history.json.journal.d.bak/
+platform/**/.gocache/
+platform/**/.gopath/
+platform/**/*.db
+platform/**/*.db-shm
+platform/**/*.db-wal

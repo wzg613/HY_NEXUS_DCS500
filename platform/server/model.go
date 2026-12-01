@@ -1,0 +1,32 @@
+package server
+
+type Project struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	SchemaVersion int    `json:"schemaVersion"`
+	CreatedAt     string `json:"createdAt"`
+	OwnerID       string `json:"ownerId,omitempty"`
+}
+
+type Pou struct {
+	ID            string `json:"id"`
+	ProjectID     string `json:"projectId"`
+	Name          string `json:"name"`
+	Kind          string `json:"kind"`     // PROGRAM/FUNCTION_BLOCK/FUNCTION
+	Language      string `json:"language"` // ST/FBD
+	InterfaceJSON string `json:"interfaceJson"`
+	Body          string `json:"body"`
+	Checksum      string `json:"checksum"`
+}
+
+type Variable struct {
+	ID        string `json:"id"`
+	ProjectID string `json:"projectId"`
+	PouID     string `json:"pouId,omitempty"`
+	Name      string `json:"name"`
+	Type      string `json:"type"`
+	Scope     string `json:"scope"`
+	Init      string `json:"init,omitempty"`
+	Retain    bool   `json:"retain"`
+	Comment   string `json:"comment,omitempty"`
+}

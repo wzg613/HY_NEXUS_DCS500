@@ -1,0 +1,76 @@
+package compiler
+
+type PouKind string
+
+const (
+	Program       PouKind = "PROGRAM"
+	FunctionBlock PouKind = "FUNCTION_BLOCK"
+	Function      PouKind = "FUNCTION"
+)
+
+type VarScope string
+
+const (
+	ScopeInput  VarScope = "VAR_INPUT"
+	ScopeOutput VarScope = "VAR_OUTPUT"
+	ScopeInOut  VarScope = "VAR_IN_OUT"
+	ScopeLocal  VarScope = "VAR"
+)
+
+type VarDecl struct {
+	Name  string
+	Type  string
+	Scope VarScope
+}
+
+type Expr interface{ expr() }
+
+type Ident struct{ Name string }
+type Literal struct {
+	Text  string
+	IsInt bool
+}
+type Binary struct {
+	Op    string
+	Left  Expr
+	Right Expr
+}
+type Unary struct {
+	Op   string
+	Expr Expr
+}
+type Call struct {
+	Name string
+	Args []Expr
+}
+
+func (*Ident) expr()   {}
+func (*Literal) expr() {}
+func (*Binary) expr()  {}
+func (*Unary) expr()   {}
+func (*Call) expr()    {}
+
+type Stmt interface{ stmt() }
+
+type Assign struct {
+	Target string
+	Value  Expr
+}
+type If struct {
+	Cond Expr
+	Then []Stmt
+	Else []Stmt
+}
+type ExprStmt struct{ Expr Expr }
+
+func (*Assign) stmt()   {}
+func (*If) stmt()       {}
+func (*ExprStmt) stmt() {}
+
+type Pou struct {
+	Name    string
+	Kind    PouKind
+	Vars    []VarDecl
+	Stmts   []Stmt
+	Returns string
+}
