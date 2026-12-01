@@ -16,6 +16,9 @@ type NSCBackend struct{}
 
 func (NSCBackend) Name() string { return "nsc" }
 
-func (NSCBackend) Emit(*IR) ([]byte, error) {
-	return nil, ErrBackendNotImplemented
+func (NSCBackend) Emit(ir *IR) ([]byte, error) {
+	if ir == nil {
+		return nil, ErrBackendNotImplemented
+	}
+	return encodeNSC(&Pou{Vars: ir.Vars}, ir)
 }

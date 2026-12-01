@@ -4,7 +4,7 @@
 
 | 模块 | 状态 |
 |---|---|
-| `compiler/` | ST 词法/语法/AST/IR/IF lowering/类型检查/多 POU；NSC 后端待实现 |
+| `compiler/` | ST 前端 + IR + IF/类型检查 + **NSC 字节码后端**（与旧编译器逐字节一致） |
 | `server/` | SQLite 工程模型 + Project/POU HTTP API + 测试 |
 
 ## 编译器
@@ -15,7 +15,8 @@ go test ./...
 ```
 
 - `Compile(src)` → `Pou` + `IR` + `Diagnostics`；
-- 目标后端接口 `Backend`，P0 实现 `NSCBackend`（现有 VM 字节码）。
+- `NSCBackend.Emit` 输出 NSB1 包，已与 `nexus-stc` 对 3 个样例逐字节一致；
+- 真机 `.5` 验证：新编译器包 → 加载/绑定/激活 → `AO0=41` 读出 `AO1=42`。
 
 ## 工程服务
 
@@ -31,7 +32,7 @@ go test ./...
 
 ## 下一 Sprint
 
-- 编译器：FB/FC 调用与实例、NSC 后端编码；
+- 编译器：FB/FC 调用与实例；
 - 服务：变量/设备/任务 API、迁移工具；
 - 前端：接新 Project API、变量表、错误列表；
 - `.nxdproj` 导入。
