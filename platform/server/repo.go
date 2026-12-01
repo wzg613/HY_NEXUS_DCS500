@@ -98,6 +98,13 @@ func (s *Store) CreatePou(p Pou) (Pou, error) {
 	return p, err
 }
 
+func (s *Store) GetPou(id string) (Pou, error) {
+	var p Pou
+	err := s.db.QueryRow(`SELECT id,project_id,name,kind,language,interface_json,body,checksum FROM pous WHERE id=?`, id).
+		Scan(&p.ID, &p.ProjectID, &p.Name, &p.Kind, &p.Language, &p.InterfaceJSON, &p.Body, &p.Checksum)
+	return p, err
+}
+
 func (s *Store) ListPous(projectID string) ([]Pou, error) {
 	rows, err := s.db.Query(`SELECT id,project_id,name,kind,language,interface_json,body,checksum FROM pous WHERE project_id=? ORDER BY name`, projectID)
 	if err != nil {

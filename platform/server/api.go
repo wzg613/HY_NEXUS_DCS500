@@ -1,0 +1,99 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+)
+
+type API struct{ store *Store }
+
+func NewAPI(store *Store) *API { return &API{store: store} }
+
+func (a *API) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/projects", a.listProjects)
+	mux.HandleFunc("POST /api/v1/projects", a.createProject)
+	mux.HandleFunc("GET /api/v1/projects/{id}", a.getProject)
+	mux.HandleFunc("GET /api/v1/projects/{id}/pous", a.listPous)
+	mux.HandleFunc("POST /api/v1/projects/{id}/pous", a.createPou)
+	mux.HandleFunc("GET /api/v1/pous/{id}", a.getPou)
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, 200, map[string]string{"status": "ok"})
+	})
+	return mux
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeErr(w http.ResponseWriter, status int, code, msg string) {
+	writeJSON(w, status, map[string]any{"error": map[string]string{"code": code, "message": msg}})
+}
+
+func (a *API) listProjects(w http.ResponseWriter, _ *http.Request) {
+	list, err := a.store.ListProjects()
+	if err != nil {
+		writeErr(w, 500, "E_DB", err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"projects": list})
+}
+
+func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
+	var p Project
+	if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+		writeErr(w, 400, "E_JSON", "invalid json")
+		return
+	}
+	out, err := a.store.CreateProject(p)
+	if err != nil {
+		writeErr(w, 400, "E_PROJECT", err.Error())
+		return
+	}
+	writeJSON(w, 201, out)
+}
+
+func (a *API) getProject(w http.ResponseWriter, r *http.Request) {
+	p, err := a.store.GetProject(r.PathValue("id"))
+	if err != nil {
+		writeErr(w, 404, "E_NOT_FOUND", "project not found")
+		return
+	}
+	writeJSON(w, 200, p)
+}
+
+func (a *API) listPous(w http.ResponseWriter, r *http.Request) {
+	list, err := a.store.ListPous(r.PathValue("id"))
+	if err != nil {
+		writeErr(w, 500, "E_DB", err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"pous": list})
+}
+
+func (a *API) createPou(w http.ResponseWriter, r *http.Request) {
+	var p Pou
+	if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+		writeErr(w, 400, "E_JSON", "invalid json")
+		return
+	}
+	p.ProjectID = r.PathValue("id")
+	out, err := a.store.CreatePou(p)
+	if err != nil {
+		writeErr(w, 400, "E_POU", err.Error())
+		return
+	}
+	writeJSON(w, 201, out)
+}
+
+func (a *API) getPou(w http.ResponseWriter, r *http.Request) {
+	p, err := a.store.GetPou(r.PathValue("id"))
+	if err != nil {
+		writeErr(w, 404, "E_NOT_FOUND", "pou not found")
+		return
+	}
+	writeJSON(w, 200, p)
+}

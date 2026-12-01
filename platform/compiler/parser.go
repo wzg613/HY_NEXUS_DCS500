@@ -96,6 +96,10 @@ func (p *Parser) Parse() (*Pou, Diagnostics) {
 	}
 
 	for p.tok.Kind != TokEOF && p.tok.Text != "END_PROGRAM" && p.tok.Text != "END_FUNCTION_BLOCK" && p.tok.Text != "END_FUNCTION" {
+		if p.tok.Text == ";" {
+			p.next()
+			continue
+		}
 		if s := p.parseStmt(); s != nil {
 			pou.Stmts = append(pou.Stmts, s)
 		}

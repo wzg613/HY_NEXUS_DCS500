@@ -15,6 +15,7 @@ func Compile(src string) Result {
 	if diags.HasErrors() {
 		return Result{Pou: pou, Diagnostics: diags}
 	}
+	diags = append(diags, checkTypes(pou)...)
 	ir, ldiags := lower(pou, diags)
 	diags = ldiags
 	if ir != nil {
@@ -25,4 +26,16 @@ func Compile(src string) Result {
 
 func irDiags(ir *IR) Diagnostics {
 	return nil
+}
+
+// CompileUnit 编译多个 POU（FB/FC/PROGRAM），用于工程级检查。
+func CompileUnit(sources []string) ([]Result, Diagnostics) {
+	var out []Result
+	var all Diagnostics
+	for _, src := range sources {
+		r := Compile(src)
+		out = append(out, r)
+		all = append(all, r.Diagnostics...)
+	}
+	return out, all
 }

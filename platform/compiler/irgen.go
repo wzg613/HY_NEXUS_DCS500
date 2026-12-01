@@ -1,5 +1,7 @@
 package compiler
 
+import "strconv"
+
 type lowerer struct {
 	diag Diagnostics
 	vars map[string]VarDecl
@@ -17,6 +19,10 @@ func lower(pou *Pou, diags Diagnostics) (*IR, Diagnostics) {
 	return l.ir, l.diag
 }
 
+func (l *lowerer) newLabel(prefix string) string {
+	return prefix + "_" + strconv.Itoa(len(l.ir.Instrs))
+}
+
 func (l *lowerer) stmt(s Stmt) {
 	switch x := s.(type) {
 	case *Assign:
@@ -29,7 +35,23 @@ func (l *lowerer) stmt(s Stmt) {
 		l.expr(x.Expr)
 		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpPop})
 	case *If:
-		l.diag = append(l.diag, Diagnostic{Severity: Warning, Code: "W_IF_IR", Message: "IF lowering not implemented in P0 IR"})
+		els := l.newLabel("else")
+		end := l.newLabel("end")
+		l.expr(x.Cond)
+		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpJumpIfZero, Label: els})
+		for _, st := range x.Then {
+			l.stmt(st)
+		}
+		if len(x.Else) > 0 {
+			l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpJump, Label: end})
+		}
+		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpLabel, Label: els})
+		for _, st := range x.Else {
+			l.stmt(st)
+		}
+		if len(x.Else) > 0 {
+			l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpLabel, Label: end})
+		}
 	}
 }
 

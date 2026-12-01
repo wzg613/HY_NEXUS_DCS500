@@ -4,8 +4,8 @@
 
 | 模块 | 状态 |
 |---|---|
-| `compiler/` | ST 词法/语法/AST/IR + 诊断骨架；NSC 后端待实现 |
-| `server/` | SQLite 工程模型（Project/POU）、schema v0、仓储测试 |
+| `compiler/` | ST 词法/语法/AST/IR/IF lowering/类型检查/多 POU；NSC 后端待实现 |
+| `server/` | SQLite 工程模型 + Project/POU HTTP API + 测试 |
 
 ## 编译器
 
@@ -31,6 +31,7 @@ go test ./...
 
 ## 下一 Sprint
 
-- 编译器：语义/类型、FB/FC、NSC 后端编码；
-- 服务：变量/设备/任务、API、迁移工具；
-- 前端：接新 Project API、变量表、错误列表。
+- 编译器：FB/FC 调用与实例、NSC 后端编码；
+- 服务：变量/设备/任务 API、迁移工具；
+- 前端：接新 Project API、变量表、错误列表；
+- `.nxdproj` 导入。
