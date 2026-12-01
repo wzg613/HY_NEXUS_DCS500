@@ -1,0 +1,160 @@
+package server
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+
+	"nexus-dcs/compiler"
+)
+
+func compilerCompile(sources []string) ([]compiler.Result, compiler.Diagnostics) {
+	return compiler.CompileUnit(sources)
+}
+
+func nscEmit(r compiler.Result) ([]byte, error) {
+	return (compiler.NSCBackend{}).Emit(r.IR)
+}
+
+func ctrlURL() string {
+	if v := os.Getenv("NEXUS_CTRL_URL"); v != "" {
+		return v
+	}
+	return "http://127.0.0.1:8099"
+}
+func modbusAddr() string {
+	if v := os.Getenv("NEXUS_CTRL_MODBUS"); v != "" {
+		return v
+	}
+	return "127.0.0.1:1502"
+}
+
+func ctrlPost(path string, body []byte) ([]byte, int, error) {
+	req, err := http.NewRequest(http.MethodPost, ctrlURL()+path, strings.NewReader(string(body)))
+	if err != nil {
+		return nil, 0, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, 0, err
+	}
+	return readAll(resp), resp.StatusCode, nil
+}
+
+// DownloadProject 编译项目并把 .nsc + 绑定下发控制器。
+func (a *API) downloadProject(w http.ResponseWriter, r *http.Request) {
+	pous, err := a.store.ListPous(r.PathValue("id"))
+	if err != nil {
+		writeErr(w, 500, "E_DB", err.Error())
+		return
+	}
+	if len(pous) == 0 {
+		writeErr(w, 400, "E_PROJECT", "no POUs")
+		return
+	}
+	sources := make([]string, 0, len(pous))
+	for _, p := range pous {
+		sources = append(sources, p.Body)
+	}
+	results, diags := compilerCompile(sources)
+	if diags.HasErrors() {
+		writeJSON(w, 400, map[string]any{"ok": false, "results": results})
+		return
+	}
+	var pkg []byte
+	var pkgPou string
+	for i, res := range results {
+		if res.Pou == nil || res.Pou.Kind != "PROGRAM" {
+			continue
+		}
+		b, err := nscEmit(res)
+		if err != nil {
+			writeErr(w, 400, "E_COMPILE", err.Error())
+			return
+		}
+		pkg = b
+		pkgPou = res.Pou.Name
+		_ = i
+		break
+	}
+	if pkg == nil {
+		writeErr(w, 400, "E_COMPILE", "no PROGRAM to download")
+		return
+	}
+	vars := []Variable{}
+	for _, p := range pous {
+		list, err := a.store.ListVariables(p.ID)
+		if err == nil {
+			vars = append(vars, list...)
+		}
+	}
+	var ins, outs []string
+	for _, v := range vars {
+		switch v.Scope {
+		case "VAR_INPUT":
+			ins = append(ins, v.Binding)
+		case "VAR_OUTPUT":
+			outs = append(outs, v.Binding)
+		}
+	}
+	if status, body := loadBindActivate(pkg, ins, outs); status != 200 {
+		writeErr(w, status, "E_CTRL", string(body))
+		return
+	}
+	var ctrl struct {
+		ID int `json:"id"`
+	}
+	_ = ctrl
+	writeJSON(w, 200, map[string]any{
+		"ok": true, "pou": pkgPou, "inputs": len(ins), "outputs": len(outs),
+		"package": base64.StdEncoding.EncodeToString(pkg),
+	})
+}
+
+func loadBindActivate(pkg []byte, ins, outs []string) (int, []byte) {
+	// load 需要原始字节，单独构造请求
+	req, err := http.NewRequest(http.MethodPost, ctrlURL()+"/ctrl/program/load", strings.NewReader(string(pkg)))
+	if err != nil {
+		return 502, []byte(err.Error())
+	}
+	req.Header.Set("Content-Type", "application/octet-stream")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return 502, []byte(err.Error())
+	}
+	body := readAll(resp)
+	if resp.StatusCode != 200 {
+		return resp.StatusCode, body
+	}
+	var loaded struct {
+		ID int `json:"id"`
+	}
+	_ = json.Unmarshal(body, &loaded)
+	bind, _ := json.Marshal(map[string]any{"id": loaded.ID, "inputs": ins, "outputs": outs})
+	if b, st, err := ctrlPost("/ctrl/program/bindings", bind); err != nil || st != 200 {
+		return 409, append([]byte("bindings: "), b...)
+	}
+	act, _ := json.Marshal(map[string]any{"id": loaded.ID})
+	if b, st, err := ctrlPost("/ctrl/program/activate", act); err != nil || st != 200 {
+		return 409, append([]byte("activate: "), b...)
+	}
+	return 200, []byte(fmt.Sprintf(`{"controllerId":%d}`, loaded.ID))
+}
+
+func readAll(resp *http.Response) []byte {
+	defer resp.Body.Close()
+	buf := make([]byte, 0, 1024)
+	tmp := make([]byte, 1024)
+	for {
+		n, err := resp.Body.Read(tmp)
+		buf = append(buf, tmp[:n]...)
+		if err != nil {
+			break
+		}
+	}
+	return buf
+}

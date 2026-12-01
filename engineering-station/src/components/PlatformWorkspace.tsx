@@ -12,6 +12,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [variables, setVariables] = useState<PlatformVariable[]>([]);
   const [refs, setRefs] = useState<{ pouName: string; line: number; text: string }[]>([]);
   const [io, setIo] = useState<IoSnapshot | null>(null);
+  const [online, setOnline] = useState<Record<string, number>>({});
   const [pou, setPou] = useState<PlatformPou | null>(null);
   const [diags, setDiags] = useState<PlatformDiag[]>([]);
   const [pkg, setPkg] = useState('');
@@ -31,17 +32,22 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   useEffect(() => { loadProjects(); /* eslint-disable-next-line */ }, []);
 
   useEffect(() => {
+    if (!project) return;
     let stop = false;
     async function tick() {
       try {
-        const v = await ctrlApi.io();
-        if (!stop) setIo(v);
-      } catch { /* 控制器不可达时静默 */ }
+        const [v, o] = await Promise.all([ctrlApi.io(), api.online(project!.id)]);
+        if (stop) return;
+        setIo(v);
+        const map: Record<string, number> = {};
+        for (const row of o.variables ?? []) if (row.ok) map[row.name] = row.value;
+        setOnline(map);
+      } catch { /* 静默 */ }
     }
     tick();
     const t = setInterval(tick, 1500);
     return () => { stop = true; clearInterval(t); };
-  }, []);
+  }, [project?.id]);
 
   async function selectProject(p: PlatformProject) {
     setProject(p); setPou(null); setDiags([]); setPkg(''); setVariables([]);
@@ -139,16 +145,12 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   }
 
   async function downloadToController() {
-    if (!pkg || !pou) return;
+    if (!project) return;
     setBusy(true); setError(''); setMsg('');
     try {
-      const bin = atob(pkg);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const file = new File([bytes], `${pou.name}.nsc`);
-      const p = await ctrlApi.upload(file, pou.name, '平台模式');
-      await ctrlApi.activate(p.id);
-      setMsg(`已下载并激活：${p.id}`);
+      const r = await api.download(project.id);
+      setPkg(r.package);
+      setMsg(`已下载并激活：${r.pou}（${r.inputs} 入 / ${r.outputs} 出）`);
     } catch (e) { setError(`下载失败：${(e as Error).message}`); } finally { setBusy(false); }
   }
 
@@ -179,7 +181,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
         <button className="btn" onClick={save} disabled={!pou || busy}>保存</button>
         <button className="btn primary" onClick={compile} disabled={!project || busy}>编译项目</button>
         <button className="btn" onClick={download} disabled={!pkg}>下载 .nsc</button>
-        <button className="btn primary" onClick={downloadToController} disabled={!pkg || busy}>下载到控制器</button>
+        <button className="btn primary" onClick={downloadToController} disabled={!pou || busy}>下载到控制器</button>
         <span className="spacer" />
         {msg && <span className="muted">{msg}</span>}
         {error && <span style={{ color: '#e06c75' }}>{error}</span>}
@@ -237,7 +239,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
             <button className="btn" onClick={saveVariables} disabled={busy || !pou} style={{ marginBottom: 6 }}>保存变量表</button>
             {variables.length > 0 && (
               <table className="table">
-                <thead><tr><th>名称</th><th>类型</th><th>作用域</th><th>初值</th><th>注释</th><th>R</th><th></th></tr></thead>
+                <thead><tr><th>名称</th><th>类型</th><th>作用域</th><th>绑定</th><th>值</th><th>初值</th><th>注释</th><th>R</th><th></th></tr></thead>
                 <tbody>
                   {variables.map((v, i) => (
                     <tr key={v.id}>
@@ -254,6 +256,14 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
                           {['VAR_INPUT', 'VAR_OUTPUT', 'VAR_IN_OUT', 'VAR'].map((t) => <option key={t}>{t}</option>)}
                         </select>
                       </td>
+                      <td>
+                        <select className="input" value={v.binding ?? ''}
+                                onChange={(e) => patchVar(i, { binding: e.target.value })}>
+                          <option value="">—</option>
+                          {['DI0','DI1','DI2','DI3','DI4','DI5','DI6','DI7','AI0','AI1','AI2','AI3','AI4','AI5','AI6','AI7','DO0','DO1','DO2','DO3','DO4','DO5','DO6','DO7','AO0','AO1','AO2','AO3','AO4','AO5','AO6','AO7'].map((p) => <option key={p}>{p}</option>)}
+                        </select>
+                      </td>
+                      <td>{online[v.name] !== undefined ? online[v.name].toFixed(3) : '-'}</td>
                       <td><input className="input" style={{ width: 50 }} value={v.init ?? ''}
                                  onChange={(e) => patchVar(i, { init: e.target.value })} /></td>
                       <td><input className="input" style={{ width: 70 }} value={v.comment ?? ''}

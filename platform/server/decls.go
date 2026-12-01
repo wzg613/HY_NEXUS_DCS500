@@ -46,7 +46,7 @@ func insertSymbol(tx *sql.Tx, projectID, name, kind, typ, owner string) error {
 }
 
 func (s *Store) ListVariables(pouID string) ([]Variable, error) {
-	rows, err := s.db.Query(`SELECT id,project_id,COALESCE(pou_id,''),name,type,scope,COALESCE(init,''),retain,COALESCE(comment,'') FROM variables WHERE pou_id=? ORDER BY rowid`, pouID)
+	rows, err := s.db.Query(`SELECT id,project_id,COALESCE(pou_id,''),name,type,scope,COALESCE(init,''),retain,COALESCE(comment,''),COALESCE(binding,'') FROM variables WHERE pou_id=? ORDER BY rowid`, pouID)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +55,7 @@ func (s *Store) ListVariables(pouID string) ([]Variable, error) {
 	for rows.Next() {
 		var v Variable
 		var retain int
-		if err := rows.Scan(&v.ID, &v.ProjectID, &v.PouID, &v.Name, &v.Type, &v.Scope, &v.Init, &retain, &v.Comment); err != nil {
+		if err := rows.Scan(&v.ID, &v.ProjectID, &v.PouID, &v.Name, &v.Type, &v.Scope, &v.Init, &retain, &v.Comment, &v.Binding); err != nil {
 			return nil, err
 		}
 		v.Retain = retain != 0

@@ -29,4 +29,5 @@ type Variable struct {
 	Init      string `json:"init,omitempty"`
 	Retain    bool   `json:"retain"`
 	Comment   string `json:"comment,omitempty"`
+	Binding   string `json:"binding,omitempty"`
 }

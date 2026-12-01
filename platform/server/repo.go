@@ -33,6 +33,7 @@ func (s *Store) migrate() error {
 	if _, err := s.db.Exec(schemaSQL); err != nil {
 		return err
 	}
+	_, _ = s.db.Exec(`ALTER TABLE variables ADD COLUMN binding TEXT NOT NULL DEFAULT ''`)
 	var n int
 	_ = s.db.QueryRow(`SELECT COUNT(*) FROM schema_version`).Scan(&n)
 	if n == 0 {

@@ -48,6 +48,14 @@ export class PlatformApi {
       method: 'PUT', body: JSON.stringify({ variables }),
     });
   }
+  download(projectId: string) {
+    return this.req<{ ok: boolean; pou: string; inputs: number; outputs: number; package: string }>(
+      `/projects/${projectId}/download`, { method: 'POST', body: '{}' });
+  }
+  online(projectId: string) {
+    return this.req<{ ts: string; variables: { name: string; type: string; scope: string; binding: string; value: number; ok: boolean }[] }>(
+      `/projects/${projectId}/online`);
+  }
   references(projectId: string, name: string) {
     return this.req<{ references: { pouId: string; pouName: string; line: number; text: string }[] }>(
       `/projects/${projectId}/references?name=${encodeURIComponent(name)}`);
@@ -61,7 +69,7 @@ export class PlatformApi {
 export interface PlatformVariable {
   id: string; projectId: string; pouId?: string;
   name: string; type: string; scope: string;
-  init?: string; retain: boolean; comment?: string;
+  init?: string; retain: boolean; comment?: string; binding?: string;
 }
 
 export interface PlatformSymbol {
