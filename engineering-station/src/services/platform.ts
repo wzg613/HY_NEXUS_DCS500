@@ -42,7 +42,21 @@ export class PlatformApi {
   updatePou(p: PlatformPou) {
     return this.req<PlatformPou>(`/pous/${p.id}`, { method: 'PUT', body: JSON.stringify(p) });
   }
+  listVariables(pouId: string) { return this.req<{ variables: PlatformVariable[] }>(`/pous/${pouId}/variables`); }
+  listSymbols(projectId: string) { return this.req<{ symbols: PlatformSymbol[] }>(`/projects/${projectId}/symbols`); }
   compile(projectId: string) {
     return this.req<{ ok: boolean; results: PlatformPouResult[] }>(`/projects/${projectId}/compile`, { method: 'POST', body: '{}' });
   }
 }
+
+export interface PlatformVariable {
+  id: string; projectId: string; pouId?: string;
+  name: string; type: string; scope: string;
+  init?: string; retain: boolean; comment?: string;
+}
+
+export interface PlatformSymbol {
+  id: string; projectId: string; name: string;
+  kind: string; type: string; ownerId: string; refCount: number;
+}
+

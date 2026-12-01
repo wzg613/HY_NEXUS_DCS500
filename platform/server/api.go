@@ -18,6 +18,8 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/projects/{id}/pous", a.createPou)
 	mux.HandleFunc("GET /api/v1/pous/{id}", a.getPou)
 	mux.HandleFunc("PUT /api/v1/pous/{id}", a.updatePou)
+	mux.HandleFunc("GET /api/v1/pous/{id}/variables", a.listVariables)
+	mux.HandleFunc("GET /api/v1/projects/{id}/symbols", a.listSymbols)
 	mux.HandleFunc("POST /api/v1/compile", a.compile)
 	mux.HandleFunc("POST /api/v1/projects/{id}/compile", a.compileProject)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -105,6 +107,24 @@ func (a *API) updatePou(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, out)
+}
+
+func (a *API) listVariables(w http.ResponseWriter, r *http.Request) {
+	list, err := a.store.ListVariables(r.PathValue("id"))
+	if err != nil {
+		writeErr(w, 500, "E_DB", err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"variables": list})
+}
+
+func (a *API) listSymbols(w http.ResponseWriter, r *http.Request) {
+	list, err := a.store.ListSymbols(r.PathValue("id"))
+	if err != nil {
+		writeErr(w, 500, "E_DB", err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"symbols": list})
 }
 
 func (a *API) getPou(w http.ResponseWriter, r *http.Request) {

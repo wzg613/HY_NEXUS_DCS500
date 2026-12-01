@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import StEditor from './StEditor';
-import { PlatformApi, PlatformDiag, PlatformPou, PlatformPouResult, PlatformProject } from '../services/platform';
+import { PlatformApi, PlatformDiag, PlatformPou, PlatformPouResult, PlatformProject, PlatformVariable } from '../services/platform';
 import { api as ctrlApi } from '../services/api';
 
 const api = new PlatformApi();
@@ -9,6 +9,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [projects, setProjects] = useState<PlatformProject[]>([]);
   const [project, setProject] = useState<PlatformProject | null>(null);
   const [pous, setPous] = useState<PlatformPou[]>([]);
+  const [variables, setVariables] = useState<PlatformVariable[]>([]);
   const [pou, setPou] = useState<PlatformPou | null>(null);
   const [diags, setDiags] = useState<PlatformDiag[]>([]);
   const [pkg, setPkg] = useState('');
@@ -28,11 +29,19 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   useEffect(() => { loadProjects(); /* eslint-disable-next-line */ }, []);
 
   async function selectProject(p: PlatformProject) {
-    setProject(p); setPou(null); setDiags([]); setPkg('');
+    setProject(p); setPou(null); setDiags([]); setPkg(''); setVariables([]);
     try {
       const r = await api.listPous(p.id);
       setPous(r.pous ?? []);
-      if (r.pous.length) setPou(r.pous[0]);
+      if (r.pous.length) await selectPou(r.pous[0]);
+    } catch (e) { setError((e as Error).message); }
+  }
+
+  async function selectPou(p: PlatformPou) {
+    setPou(p); setDiags([]); setPkg('');
+    try {
+      const r = await api.listVariables(p.id);
+      setVariables(r.variables ?? []);
     } catch (e) { setError((e as Error).message); }
   }
 
@@ -63,6 +72,8 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     try {
       const saved = await api.updatePou(pou);
       setPou(saved);
+      const vr = await api.listVariables(saved.id);
+      setVariables(vr.variables ?? []);
       setMsg('已保存');
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
@@ -140,7 +151,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
             <div className="node group">POUs</div>
             <ul className="list">
               {pous.map((p) => (
-                <li key={p.id} className={pou?.id === p.id ? 'selected' : ''} onClick={() => { setPou(p); setDiags([]); setPkg(''); }}>
+                <li key={p.id} className={pou?.id === p.id ? 'selected' : ''} onClick={() => selectPou(p)}>
                   <span className="name">{p.name}</span>
                   <span className="chip">{p.kind}</span>
                 </li>
@@ -171,6 +182,22 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
             </div>
           </div>
         </section>
+        <aside className="inspector">
+          <div className="pane-head">变量表</div>
+          <div className="inspector-scroll">
+            {variables.length === 0 && <div className="empty">无变量</div>}
+            {variables.length > 0 && (
+              <table className="table">
+                <thead><tr><th>名称</th><th>类型</th><th>作用域</th></tr></thead>
+                <tbody>
+                  {variables.map((v) => (
+                    <tr key={v.id}><td>{v.name}</td><td>{v.type}</td><td>{v.scope}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </aside>
       </main>
     </div>
   );

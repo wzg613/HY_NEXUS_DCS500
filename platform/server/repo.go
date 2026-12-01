@@ -30,12 +30,12 @@ func (s *Store) migrate() error {
 	if err != nil {
 		return err
 	}
+	if _, err := s.db.Exec(schemaSQL); err != nil {
+		return err
+	}
 	var n int
 	_ = s.db.QueryRow(`SELECT COUNT(*) FROM schema_version`).Scan(&n)
 	if n == 0 {
-		if _, err := s.db.Exec(schemaSQL); err != nil {
-			return err
-		}
 		_, err = s.db.Exec(`INSERT INTO schema_version(version) VALUES(1)`)
 	}
 	return err
@@ -95,6 +95,9 @@ func (s *Store) CreatePou(p Pou) (Pou, error) {
 	}
 	_, err := s.db.Exec(`INSERT INTO pous(id,project_id,name,kind,language,interface_json,body,checksum) VALUES(?,?,?,?,?,?,?,?)`,
 		p.ID, p.ProjectID, p.Name, p.Kind, p.Language, p.InterfaceJSON, p.Body, p.Checksum)
+	if err == nil {
+		err = s.syncDecls(p)
+	}
 	return p, err
 }
 
@@ -108,6 +111,9 @@ func (s *Store) GetPou(id string) (Pou, error) {
 func (s *Store) UpdatePou(p Pou) (Pou, error) {
 	_, err := s.db.Exec(`UPDATE pous SET name=?, kind=?, language=?, body=?, checksum=? WHERE id=?`,
 		p.Name, p.Kind, p.Language, p.Body, p.Checksum, p.ID)
+	if err == nil {
+		err = s.syncDecls(p)
+	}
 	return p, err
 }
 

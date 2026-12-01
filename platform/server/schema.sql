@@ -59,3 +59,13 @@ CREATE TABLE IF NOT EXISTS audit (
   target TEXT,
   at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS symbols (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  type TEXT,
+  owner_id TEXT,
+  ref_count INTEGER NOT NULL DEFAULT 0
+);
