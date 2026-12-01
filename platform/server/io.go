@@ -182,6 +182,9 @@ func (a *API) onlineProject(w http.ResponseWriter, r *http.Request) {
 				if len(parts) == 3 {
 					if val, ok := a.acq.PointValue(parts[1], parts[2]); ok && val.OK {
 						row.Value, row.OK, row.Quality = val.Value, true, "good"
+						if v.Target != "" && a.acq.WriteError(v.ID) != "" {
+							row.Quality = "write-failed"
+						}
 					} else if ok {
 						row.Quality = "bad-device"
 					} else {

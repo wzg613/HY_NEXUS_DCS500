@@ -71,8 +71,14 @@ export class PlatformApi {
   }
   deletePoint(id: string) { return this.req<{ ok: boolean }>(`/device-points/${id}`, { method: 'DELETE' }); }
   deviceValues(id: string) {
-    return this.req<{ ts: string; points: { id: string; name: string; value: number; ok: boolean; error?: string }[] }>(
+    return this.req<{ ts: string; points: { id: string; name: string; value: number; ok: boolean; forced?: boolean; error?: string }[] }>(
       `/devices/${id}/values`);
+  }
+  forcePoint(deviceId: string, pointId: string, value: number) {
+    return this.req<{ ok: boolean }>(`/devices/${deviceId}/force`, { method: 'POST', body: JSON.stringify({ pointId, value }) });
+  }
+  unforcePoint(deviceId: string, pointId: string) {
+    return this.req<{ ok: boolean }>(`/devices/${deviceId}/unforce`, { method: 'POST', body: JSON.stringify({ pointId }) });
   }
   writePoint(deviceId: string, pointId: string, value: number) {
     return this.req<{ ok: boolean; error?: string }>(`/devices/${deviceId}/write`, {
@@ -110,6 +116,7 @@ export interface PlatformSymbol {
 export interface PlatformDevice {
   id: string; projectId: string; name: string;
   type: string; protocol: string; address: string; params: string;
+  byteOrder?: string; wordOrder?: string;
 }
 
 export interface DevicePoint {

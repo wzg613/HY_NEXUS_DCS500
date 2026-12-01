@@ -40,7 +40,7 @@ func (a *API) deviceByID(id string) (Device, error) {
 		_ = list
 	}
 	var d Device
-	err = a.store.db.QueryRow(`SELECT id,project_id,COALESCE(name,''),type,COALESCE(protocol,''),COALESCE(address,''),COALESCE(params_json,'{}') FROM devices WHERE id=?`, id).
-		Scan(&d.ID, &d.ProjectID, &d.Name, &d.Type, &d.Protocol, &d.Address, &d.Params)
+	err = a.store.db.QueryRow(`SELECT id,project_id,COALESCE(name,''),type,COALESCE(protocol,''),COALESCE(address,''),COALESCE(params_json,'{}'),COALESCE(byte_order,'AB'),COALESCE(word_order,'AB') FROM devices WHERE id=?`, id).
+		Scan(&d.ID, &d.ProjectID, &d.Name, &d.Type, &d.Protocol, &d.Address, &d.Params, &d.ByteOrder, &d.WordOrder)
 	return d, err
 }

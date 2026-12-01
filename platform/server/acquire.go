@@ -10,11 +10,12 @@ import (
 )
 
 type PointValue struct {
-	ID    string  `json:"id"`
-	Name  string  `json:"name"`
-	Value float64 `json:"value"`
-	OK    bool    `json:"ok"`
-	Error string  `json:"error,omitempty"`
+	ID     string  `json:"id"`
+	Name   string  `json:"name"`
+	Value  float64 `json:"value"`
+	OK     bool    `json:"ok"`
+	Forced bool    `json:"forced"`
+	Error  string  `json:"error,omitempty"`
 }
 
 func mbReadRegsAt(conn net.Conn, fc byte, start, qty uint16) ([]uint16, error) {
@@ -123,6 +124,9 @@ func (a *API) deviceValues(w http.ResponseWriter, r *http.Request) {
 			pv.Value, pv.OK, pv.Error = v.Value, v.OK, v.Error
 		} else {
 			pv.Error = "waiting for scan"
+		}
+		if _, f := a.acq.Forced(d.ID, p.ID); f {
+			pv.Forced = true
 		}
 		out = append(out, pv)
 	}

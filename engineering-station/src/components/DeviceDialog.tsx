@@ -11,14 +11,18 @@ export default function DeviceDialog(props: {
   const [host, setHost] = useState('192.168.1.10');
   const [port, setPort] = useState('502');
   const [unit, setUnit] = useState('1');
+  const [byteOrder, setByteOrder] = useState('AB');
+  const [wordOrder, setWordOrder] = useState('AB');
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (!props.device) {
-      setName(''); setProtocol('modbus-tcp'); setHost('192.168.1.10'); setPort('502'); setUnit('1');
+      setName(''); setProtocol('modbus-tcp'); setHost('192.168.1.10'); setPort('502'); setUnit('1'); setByteOrder('AB'); setWordOrder('AB');
       return;
     }
     setName(props.device.name);
+    setByteOrder(props.device.byteOrder ?? 'AB');
+    setWordOrder(props.device.wordOrder ?? 'AB');
     setProtocol(props.device.protocol || 'modbus-tcp');
     const [h, p] = (props.device.address || '').split(':');
     setHost(h || '');
@@ -40,6 +44,7 @@ export default function DeviceDialog(props: {
       protocol,
       address: `${host.trim()}:${portNum}`,
       params: JSON.stringify({ unitId: Number(unit) || 1 }),
+      byteOrder, wordOrder,
     });
   }
 
@@ -56,6 +61,12 @@ export default function DeviceDialog(props: {
         <label>IP 地址<input className="input" value={host} onChange={(e) => setHost(e.target.value)} /></label>
         <label>端口<input className="input" value={port} onChange={(e) => setPort(e.target.value)} /></label>
         <label>站号 Unit ID<input className="input" value={unit} onChange={(e) => setUnit(e.target.value)} /></label>
+        <label>默认字节序
+          <select className="input" value={byteOrder} onChange={(e) => setByteOrder(e.target.value)}><option>AB</option><option>BA</option></select>
+        </label>
+        <label>默认字序
+          <select className="input" value={wordOrder} onChange={(e) => setWordOrder(e.target.value)}><option>AB</option><option>BA</option></select>
+        </label>
         {error && <div className="error">{error}</div>}
         <div className="modal-actions">
           <button className="btn" onClick={props.onCancel}>取消</button>

@@ -16,15 +16,17 @@ type AcqValue struct {
 }
 
 type Acquirer struct {
-	store   *Store
-	mu      sync.RWMutex
-	values  map[string]map[string]AcqValue
-	updated map[string]time.Time
-	stop    chan struct{}
+	store    *Store
+	mu       sync.RWMutex
+	values   map[string]map[string]AcqValue
+	updated  map[string]time.Time
+	force    map[string]map[string]float64
+	writeErr map[string]string
+	stop     chan struct{}
 }
 
 func NewAcquirer(store *Store) *Acquirer {
-	a := &Acquirer{store: store, values: map[string]map[string]AcqValue{}, updated: map[string]time.Time{}, stop: make(chan struct{})}
+	a := &Acquirer{store: store, values: map[string]map[string]AcqValue{}, updated: map[string]time.Time{}, force: map[string]map[string]float64{}, writeErr: map[string]string{}, stop: make(chan struct{})}
 	go a.loop()
 	return a
 }
@@ -70,7 +72,16 @@ func (a *Acquirer) scan() {
 			continue
 		}
 		_ = conn.SetDeadline(time.Now().Add(time.Second))
+		a.mu.RLock()
+		forced := a.force[d.ID]
+		a.mu.RUnlock()
 		for _, p := range points {
+			if forced != nil {
+				if fv, ok := forced[p.ID]; ok {
+					vals[p.ID] = AcqValue{Value: fv, OK: true}
+					continue
+				}
+			}
 			v, err := readPoint(conn, p)
 			if err != nil {
 				vals[p.ID] = AcqValue{Error: err.Error()}
@@ -179,4 +190,38 @@ func writeControllerPoint(conn net.Conn, target string, value float64) error {
 		return mbWriteRegs(conn, uint16(idx*2), []uint16{r0, r1})
 	}
 	return nil
+}
+
+func (a *Acquirer) SetForce(deviceID, pointID string, value float64) {
+	a.mu.Lock()
+	if a.force[deviceID] == nil {
+		a.force[deviceID] = map[string]float64{}
+	}
+	a.force[deviceID][pointID] = value
+	a.mu.Unlock()
+}
+
+func (a *Acquirer) ClearForce(deviceID, pointID string) {
+	a.mu.Lock()
+	if m := a.force[deviceID]; m != nil {
+		delete(m, pointID)
+	}
+	a.mu.Unlock()
+}
+
+func (a *Acquirer) Forced(deviceID, pointID string) (float64, bool) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	m := a.force[deviceID]
+	if m == nil {
+		return 0, false
+	}
+	v, ok := m[pointID]
+	return v, ok
+}
+
+func (a *Acquirer) WriteError(variableID string) string {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.writeErr[variableID]
 }

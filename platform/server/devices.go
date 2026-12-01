@@ -6,7 +6,7 @@ import (
 )
 
 func (s *Store) ListDevices(projectID string) ([]Device, error) {
-	rows, err := s.db.Query(`SELECT id,project_id,COALESCE(name,''),type,COALESCE(protocol,''),COALESCE(address,''),COALESCE(params_json,'{}') FROM devices WHERE project_id=? ORDER BY rowid`, projectID)
+	rows, err := s.db.Query(`SELECT id,project_id,COALESCE(name,''),type,COALESCE(protocol,''),COALESCE(address,''),COALESCE(params_json,'{}'),COALESCE(byte_order,'AB'),COALESCE(word_order,'AB') FROM devices WHERE project_id=? ORDER BY rowid`, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -14,7 +14,7 @@ func (s *Store) ListDevices(projectID string) ([]Device, error) {
 	out := []Device{}
 	for rows.Next() {
 		var d Device
-		if err := rows.Scan(&d.ID, &d.ProjectID, &d.Name, &d.Type, &d.Protocol, &d.Address, &d.Params); err != nil {
+		if err := rows.Scan(&d.ID, &d.ProjectID, &d.Name, &d.Type, &d.Protocol, &d.Address, &d.Params, &d.ByteOrder, &d.WordOrder); err != nil {
 			return nil, err
 		}
 		out = append(out, d)
@@ -23,7 +23,7 @@ func (s *Store) ListDevices(projectID string) ([]Device, error) {
 }
 
 func (s *Store) ListAllDevices() ([]Device, error) {
-	rows, err := s.db.Query(`SELECT id,project_id,COALESCE(name,''),type,COALESCE(protocol,''),COALESCE(address,''),COALESCE(params_json,'{}') FROM devices`)
+	rows, err := s.db.Query(`SELECT id,project_id,COALESCE(name,''),type,COALESCE(protocol,''),COALESCE(address,''),COALESCE(params_json,'{}'),COALESCE(byte_order,'AB'),COALESCE(word_order,'AB') FROM devices`)
 	if err != nil {
 		return nil, err
 	}
@@ -31,7 +31,7 @@ func (s *Store) ListAllDevices() ([]Device, error) {
 	out := []Device{}
 	for rows.Next() {
 		var d Device
-		if err := rows.Scan(&d.ID, &d.ProjectID, &d.Name, &d.Type, &d.Protocol, &d.Address, &d.Params); err != nil {
+		if err := rows.Scan(&d.ID, &d.ProjectID, &d.Name, &d.Type, &d.Protocol, &d.Address, &d.Params, &d.ByteOrder, &d.WordOrder); err != nil {
 			return nil, err
 		}
 		out = append(out, d)
@@ -46,14 +46,14 @@ func (s *Store) CreateDevice(d Device) (Device, error) {
 	if d.Params == "" {
 		d.Params = "{}"
 	}
-	_, err := s.db.Exec(`INSERT INTO devices(id,project_id,name,type,protocol,address,params_json) VALUES(?,?,?,?,?,?,?)`,
-		d.ID, d.ProjectID, d.Name, d.Type, d.Protocol, d.Address, d.Params)
+	_, err := s.db.Exec(`INSERT INTO devices(id,project_id,name,type,protocol,address,params_json,byte_order,word_order) VALUES(?,?,?,?,?,?,?,?,?)`,
+		d.ID, d.ProjectID, d.Name, d.Type, d.Protocol, d.Address, d.Params, orderOrDefault(d.ByteOrder), orderOrDefault(d.WordOrder))
 	return d, err
 }
 
 func (s *Store) UpdateDevice(d Device) (Device, error) {
-	_, err := s.db.Exec(`UPDATE devices SET name=?,type=?,protocol=?,address=?,params_json=? WHERE id=?`,
-		d.Name, d.Type, d.Protocol, d.Address, d.Params, d.ID)
+	_, err := s.db.Exec(`UPDATE devices SET name=?,type=?,protocol=?,address=?,params_json=?,byte_order=?,word_order=? WHERE id=?`,
+		d.Name, d.Type, d.Protocol, d.Address, d.Params, orderOrDefault(d.ByteOrder), orderOrDefault(d.WordOrder), d.ID)
 	return d, err
 }
 

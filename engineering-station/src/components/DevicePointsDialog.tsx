@@ -17,13 +17,17 @@ export default function DevicePointsDialog(props: { device: PlatformDevice; onCl
   const [writeMsg, setWriteMsg] = useState('');
   const [test, setTest] = useState('');
   const [error, setError] = useState('');
-  const [values, setValues] = useState<Record<string, { value: number; ok: boolean; error?: string }>>({});
+  const [values, setValues] = useState<Record<string, { value: number; ok: boolean; forced?: boolean; error?: string }>>({});
 
   async function load() {
     try { const r = await api.listPoints(props.device.id); setPoints(r.points ?? []); }
     catch (e) { setError((e as Error).message); }
   }
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [props.device.id]);
+  useEffect(() => {
+    setByteOrder(props.device.byteOrder ?? 'AB');
+    setWordOrder(props.device.wordOrder ?? 'AB');
+    load(); /* eslint-disable-next-line */
+  }, [props.device.id]);
 
   useEffect(() => {
     let stop = false;
@@ -31,8 +35,8 @@ export default function DevicePointsDialog(props: { device: PlatformDevice; onCl
       try {
         const r = await api.deviceValues(props.device.id);
         if (stop) return;
-        const map: Record<string, { value: number; ok: boolean; error?: string }> = {};
-        for (const p of r.points ?? []) map[p.id] = { value: p.value, ok: p.ok, error: p.error };
+        const map: Record<string, { value: number; ok: boolean; forced?: boolean; error?: string }> = {};
+        for (const p of r.points ?? []) map[p.id] = { value: p.value, ok: p.ok, forced: p.forced, error: p.error };
         setValues(map);
       } catch { /* 静默 */ }
     }
@@ -54,6 +58,22 @@ export default function DevicePointsDialog(props: { device: PlatformDevice; onCl
   async function remove(p: DevicePoint) {
     try { await api.deletePoint(p.id); setPoints((list) => list.filter((x) => x.id !== p.id)); }
     catch (e) { setError((e as Error).message); }
+  }
+
+  async function force(p: DevicePoint) {
+    const v = Number(writeVals[p.id]);
+    if (!Number.isFinite(v)) { setWriteMsg('强制值无效'); return; }
+    try {
+      const r = await api.forcePoint(props.device.id, p.id, v);
+      setWriteMsg(r.ok ? `已强制 ${p.name}=${v}` : '强制失败');
+    } catch (e) { setWriteMsg(`强制失败：${(e as Error).message}`); }
+  }
+
+  async function unforce(p: DevicePoint) {
+    try {
+      await api.unforcePoint(props.device.id, p.id);
+      setWriteMsg(`已取消强制 ${p.name}`);
+    } catch (e) { setWriteMsg(`取消失败：${(e as Error).message}`); }
   }
 
   async function writePoint(p: DevicePoint) {
@@ -96,6 +116,9 @@ export default function DevicePointsDialog(props: { device: PlatformDevice; onCl
                   <input className="input" style={{ width: 60 }} value={writeVals[p.id] ?? ''}
                          onChange={(e) => setWriteVals((m) => ({ ...m, [p.id]: e.target.value }))} />
                   <button className="mini" onClick={() => writePoint(p)}>写</button>
+                  <button className="mini" onClick={() => force(p)}>强制</button>
+                  <button className="mini" onClick={() => unforce(p)}>取消</button>
+                  {values[p.id]?.forced && <span className="chip">FORCED</span>}
                 </td>
                 <td><button className="mini" onClick={() => remove(p)}>×</button></td>
               </tr>

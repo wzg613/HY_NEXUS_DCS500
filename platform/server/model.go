@@ -41,6 +41,8 @@ type Device struct {
 	Protocol  string `json:"protocol"` // modbus-tcp
 	Address   string `json:"address"`  // host:port
 	Params    string `json:"params"`   // JSON
+	ByteOrder string `json:"byteOrder"`
+	WordOrder string `json:"wordOrder"`
 }
 
 type DevicePoint struct {
