@@ -15,6 +15,7 @@ export interface PlatformPouResult {
 
 export class PlatformApi {
   token = '';
+  onUnauthorized?: () => void;
 
   constructor(public base = 'http://127.0.0.1:8086') {}
 
@@ -120,6 +121,11 @@ export class PlatformApi {
     return this.req<{ id: string }>(`/projects/${projectId}/libraries`, { method: 'POST', body: JSON.stringify(l) });
   }
   deleteLibrary(id: string) { return this.req<{ ok: boolean }>(`/libraries/${id}`, { method: 'DELETE' }); }
+  listUsers() { return this.req<{ users: { id: string; username: string; role: string }[] }>('/users'); }
+  createUser(u: { username: string; password: string; role: string }) {
+    return this.req<{ id: string }>('/users', { method: 'POST', body: JSON.stringify(u) });
+  }
+  deleteUser(id: string) { return this.req<{ ok: boolean }>(`/users/${id}`, { method: 'DELETE' }); }
   getLicense() {
     return this.req<{ status: string; plan: string; machineId: string; customer?: string; features?: string[]; limits?: Record<string, number> }>('/license');
   }
