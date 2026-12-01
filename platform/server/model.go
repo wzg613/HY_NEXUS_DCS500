@@ -30,6 +30,7 @@ type Variable struct {
 	Retain    bool   `json:"retain"`
 	Comment   string `json:"comment,omitempty"`
 	Binding   string `json:"binding,omitempty"`
+	Target    string `json:"target,omitempty"`
 }
 
 type Device struct {

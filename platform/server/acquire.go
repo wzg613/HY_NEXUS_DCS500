@@ -69,7 +69,9 @@ func readPoint(conn net.Conn, p DevicePoint) (float64, error) {
 		}
 		qty := uint16(1)
 		switch p.Type {
-		case "int32", "uint32", "float32", "float64":
+		case "int32", "uint32", "float32":
+			qty = 2
+		case "float64":
 			qty = 4
 		}
 		regs, err := mbReadRegsAt(conn, fc, uint16(p.Address), qty)

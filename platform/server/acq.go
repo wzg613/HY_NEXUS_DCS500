@@ -1,7 +1,10 @@
 package server
 
 import (
+	"math"
 	"net"
+	"os"
+	"strings"
 	"sync"
 	"time"
 )
@@ -78,6 +81,34 @@ func (a *Acquirer) scan() {
 		conn.Close()
 		a.set(d.ID, vals)
 	}
+	a.pushToController()
+}
+
+func (a *Acquirer) pushToController() {
+	vars, err := a.store.ListAllVariables()
+	if err != nil {
+		return
+	}
+	conn, err := net.DialTimeout("tcp", controllerModbusAddr(), time.Second)
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(time.Second))
+	for _, v := range vars {
+		if v.Scope != "VAR_INPUT" || !strings.HasPrefix(v.Binding, "dev:") || v.Target == "" {
+			continue
+		}
+		parts := strings.Split(v.Binding, ":")
+		if len(parts) != 3 {
+			continue
+		}
+		val, ok := a.PointValue(parts[1], parts[2])
+		if !ok || !val.OK {
+			continue
+		}
+		_ = writeControllerPoint(conn, v.Target, val.Value)
+	}
 }
 
 func (a *Acquirer) set(deviceID string, vals map[string]AcqValue) {
@@ -106,4 +137,46 @@ func (a *Acquirer) PointValue(deviceID, pointID string) (AcqValue, bool) {
 	}
 	v, ok := m[pointID]
 	return v, ok
+}
+
+func (s *Store) ListAllVariables() ([]Variable, error) {
+	rows, err := s.db.Query(`SELECT id,project_id,COALESCE(pou_id,''),name,type,scope,COALESCE(init,''),retain,COALESCE(comment,''),COALESCE(binding,''),COALESCE(target,'') FROM variables`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Variable{}
+	for rows.Next() {
+		var v Variable
+		var retain int
+		if err := rows.Scan(&v.ID, &v.ProjectID, &v.PouID, &v.Name, &v.Type, &v.Scope, &v.Init, &retain, &v.Comment, &v.Binding, &v.Target); err != nil {
+			return nil, err
+		}
+		v.Retain = retain != 0
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+func controllerModbusAddr() string {
+	if v := os.Getenv("NEXUS_CTRL_MODBUS"); v != "" {
+		return v
+	}
+	return "127.0.0.1:1502"
+}
+
+func writeControllerPoint(conn net.Conn, target string, value float64) error {
+	if len(target) < 3 {
+		return nil
+	}
+	idx := int(target[2] - '0')
+	switch target[:2] {
+	case "DO":
+		return mbWriteCoil(conn, uint16(16+idx), value != 0)
+	case "AO":
+		bits := math.Float32bits(float32(value))
+		r0, r1 := encode32(bits, "AB", "AB")
+		return mbWriteRegs(conn, uint16(idx*2), []uint16{r0, r1})
+	}
+	return nil
 }

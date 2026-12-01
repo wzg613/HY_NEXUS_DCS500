@@ -346,7 +346,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
             <button className="btn" onClick={saveVariables} disabled={busy || !pou} style={{ marginBottom: 6 }}>保存变量表</button>
             {variables.length > 0 && (
               <table className="table">
-                <thead><tr><th>名称</th><th>类型</th><th>作用域</th><th>绑定</th><th>值</th><th>初值</th><th>注释</th><th>R</th><th></th></tr></thead>
+                <thead><tr><th>名称</th><th>类型</th><th>作用域</th><th>绑定/来源</th><th>控制器目标</th><th>值</th><th>初值</th><th>注释</th><th>R</th><th></th></tr></thead>
                 <tbody>
                   {variables.map((v, i) => (
                     <tr key={v.id}>
@@ -368,6 +368,16 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
                                 onChange={(e) => patchVar(i, { binding: e.target.value })}>
                           <option value="">—</option>
                           {bindingOptions(v).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                        </select>
+                      </td>
+                      <td>
+                        <select className="input" value={v.target ?? ''} disabled={v.scope !== 'VAR_INPUT'}
+                                onChange={(e) => patchVar(i, { target: e.target.value })}>
+                          <option value="">—</option>
+                          {(v.type.toUpperCase() === 'BOOL'
+                            ? Array.from({ length: 16 }, (_, k) => `DO${k}`)
+                            : Array.from({ length: 8 }, (_, k) => `AO${k}`)
+                          ).map((p) => <option key={p}>{p}</option>)}
                         </select>
                       </td>
                       <td>{online[v.name]?.quality === 'good' ? online[v.name].value.toFixed(3) : (online[v.name]?.quality ?? '-')}</td>

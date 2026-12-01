@@ -129,6 +129,9 @@ func bindingMatches(typ, binding string) bool {
 
 func (s *Store) UpdateVariables(pouID string, vars []Variable) (Pou, []Variable, error) {
 	for _, v := range vars {
+		if v.Target != "" && !bindingMatches(v.Type, v.Target) {
+			return Pou{}, nil, fmt.Errorf("目标 %s 与变量 %s(%s) 类型不匹配", v.Target, v.Name, v.Type)
+		}
 		if !bindingMatches(v.Type, v.Binding) {
 			return Pou{}, nil, fmt.Errorf("binding %s 与变量 %s(%s) 类型不匹配", v.Binding, v.Name, v.Type)
 		}
@@ -146,8 +149,8 @@ func (s *Store) UpdateVariables(pouID string, vars []Variable) (Pou, []Variable,
 	}
 	if len(vars) > 0 {
 		for _, v := range vars {
-			_, _ = s.db.Exec(`UPDATE variables SET init=?, retain=?, comment=?, binding=? WHERE pou_id=? AND name=?`,
-				v.Init, boolInt(v.Retain), v.Comment, v.Binding, p.ID, v.Name)
+			_, _ = s.db.Exec(`UPDATE variables SET init=?, retain=?, comment=?, binding=?, target=? WHERE pou_id=? AND name=?`,
+				v.Init, boolInt(v.Retain), v.Comment, v.Binding, v.Target, p.ID, v.Name)
 		}
 	}
 	list, err := s.ListVariables(p.ID)
