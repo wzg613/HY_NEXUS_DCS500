@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import StEditor from './StEditor';
 import { PlatformApi, PlatformDiag, PlatformPou, PlatformPouResult, PlatformProject } from '../services/platform';
+import { api as ctrlApi } from '../services/api';
 
 const api = new PlatformApi();
 
@@ -11,6 +12,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [pou, setPou] = useState<PlatformPou | null>(null);
   const [diags, setDiags] = useState<PlatformDiag[]>([]);
   const [pkg, setPkg] = useState('');
+  const [errorLine, setErrorLine] = useState<number | undefined>(undefined);
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -73,8 +75,23 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       const mine: PlatformPouResult | undefined = r.results.find((x) => x.name === pou?.name);
       setDiags(mine?.diagnostics ?? []);
       setPkg(mine?.package ?? '');
+      setErrorLine(mine?.diagnostics?.find((d) => d.severity === 0)?.line);
       setMsg(r.ok ? `编译成功（${mine?.irCount ?? 0} 条 IR）` : '编译失败');
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+
+  async function downloadToController() {
+    if (!pkg || !pou) return;
+    setBusy(true); setError(''); setMsg('');
+    try {
+      const bin = atob(pkg);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const file = new File([bytes], `${pou.name}.nsc`);
+      const p = await ctrlApi.upload(file, pou.name, '平台模式');
+      await ctrlApi.activate(p.id);
+      setMsg(`已下载并激活：${p.id}`);
+    } catch (e) { setError(`下载失败：${(e as Error).message}`); } finally { setBusy(false); }
   }
 
   function download() {
@@ -104,6 +121,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
         <button className="btn" onClick={save} disabled={!pou || busy}>保存</button>
         <button className="btn primary" onClick={compile} disabled={!project || busy}>编译项目</button>
         <button className="btn" onClick={download} disabled={!pkg}>下载 .nsc</button>
+        <button className="btn primary" onClick={downloadToController} disabled={!pkg || busy}>下载到控制器</button>
         <span className="spacer" />
         {msg && <span className="muted">{msg}</span>}
         {error && <span style={{ color: '#e06c75' }}>{error}</span>}
@@ -136,7 +154,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
           </div>
           <div className="editor-body">
             {pou ? (
-              <StEditor value={pou.body} onChange={(v) => setPou({ ...pou, body: v })} />
+              <StEditor value={pou.body} errorLine={errorLine} onChange={(v) => setPou({ ...pou, body: v })} />
             ) : <div className="empty">选择或新建 POU</div>}
           </div>
           <div className="bottom">
@@ -144,7 +162,8 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
             <div className="msglist">
               {diags.length === 0 && <div className="empty">无诊断</div>}
               {diags.map((d, i) => (
-                <div key={i} className={`msg ${d.severity === 0 ? 'error' : 'warn'}`}>
+                <div key={i} className={`msg ${d.severity === 0 ? 'error' : 'warn'}`}
+                     style={{ cursor: 'pointer' }} onClick={() => setErrorLine(d.line)}>
                   <span className="ts">{d.line}:{d.col}</span>
                   <span>{d.code}: {d.message}</span>
                 </div>
