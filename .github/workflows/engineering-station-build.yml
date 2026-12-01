@@ -31,7 +31,15 @@ jobs:
         run: npm ci
       - name: Build Tauri bundle
         working-directory: engineering-station
-        run: npm run tauri build
+        shell: bash
+        run: |
+          set +e
+          npm run tauri build > tauri-build.log 2>&1
+          rc=$?
+          if [ $rc -ne 0 ]; then
+            tail -40 tauri-build.log | while IFS= read -r line; do echo "::error title=tauri::$line"; done
+            exit $rc
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: nexus-dcs-engineering-${{ matrix.platform }}
