@@ -4,7 +4,7 @@
 
 | 模块 | 状态 |
 |---|---|
-| `compiler/` | ST 前端 + IR + IF/类型检查 + FB/FC 内联 + **NSC 后端**（与旧编译器逐字节一致） |
+| `compiler/` | ST 前端 + IR + IF/类型检查 + FB/FC 内联 + 首扫初始化 + **NSC 后端** |
 | `server/` | SQLite 工程模型 + Project/POU/编译/变量/符号/引用 API + 测试 |
 
 ## 编译器

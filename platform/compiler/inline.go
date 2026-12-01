@@ -7,12 +7,13 @@ import "strings"
 //   - FC：函数体必须是单条赋值（Result := expr），按表达式内联；
 //   - FB：实例变量 obj.in/obj.out 展平为 obj__in/obj__out，调用 obj(); 内联函数体。
 func Expand(pou *Pou, defs map[string]*Pou) (*Pou, Diagnostics) {
-	e := &expander{defs: defs, depth: 0}
+	e := &expander{defs: defs, instances: map[string]*Pou{}, depth: 0}
 	out := &Pou{Name: pou.Name, Kind: pou.Kind, Returns: pou.Returns}
 	for _, v := range pou.Vars {
 		if def, ok := defs[v.Type]; ok && def.Kind == FunctionBlock {
+			e.instances[v.Name] = def
 			for _, fv := range def.Vars {
-				out.Vars = append(out.Vars, VarDecl{Name: v.Name + "__" + fv.Name, Type: fv.Type, Scope: ScopeLocal})
+				out.Vars = append(out.Vars, VarDecl{Name: v.Name + "__" + fv.Name, Type: fv.Type, Scope: ScopeLocal, Init: fv.Init, Retain: fv.Retain})
 			}
 			continue
 		}
@@ -25,9 +26,10 @@ func Expand(pou *Pou, defs map[string]*Pou) (*Pou, Diagnostics) {
 }
 
 type expander struct {
-	defs  map[string]*Pou
-	diag  Diagnostics
-	depth int
+	defs      map[string]*Pou
+	instances map[string]*Pou
+	diag      Diagnostics
+	depth     int
 }
 
 func (e *expander) err(code, msg string) {
@@ -45,7 +47,7 @@ func (e *expander) stmt(s Stmt) []Stmt {
 		return []Stmt{&Assign{Target: target, Value: e.expr(x.Value)}}
 	case *ExprStmt:
 		if c, ok := x.Expr.(*Call); ok {
-			if def, ok := e.defs[c.Name]; ok && def.Kind == FunctionBlock {
+			if def, ok := e.instances[c.Name]; ok {
 				return e.inlineFB(c.Name, def)
 			}
 			if def, ok := e.defs[c.Name]; ok && def.Kind == Function {

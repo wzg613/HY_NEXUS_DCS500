@@ -30,8 +30,15 @@ type Instr struct {
 }
 
 type IR struct {
-	Pou    string
-	Kind   PouKind
-	Vars   []VarDecl
-	Instrs []Instr
+	Pou        string
+	Kind       PouKind
+	Vars       []VarDecl
+	Instrs     []Instr
+	InitLocals []InitLocal
+}
+
+// InitLocal 首次扫描初始化（P0：仅字面量/常量）。
+type InitLocal struct {
+	Name  string
+	Value string
 }

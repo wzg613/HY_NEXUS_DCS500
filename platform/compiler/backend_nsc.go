@@ -40,11 +40,32 @@ func encodeNSC(pou *Pou, ir *IR) ([]byte, error) {
 			local++
 		}
 	}
+	base := 0
+	var prologue []vmInstr
+	if len(ir.InitLocals) > 0 {
+		hidden := local
+		local++
+		base = 5 + 2*len(ir.InitLocals)
+		prologue = append(prologue,
+			vmInstr{op: 4, arg: hidden},        // LoadLocal init_done
+			vmInstr{op: 15, arg: 3},            // Jz init
+			vmInstr{op: 14, arg: uint32(base)}, // Jmp body
+			vmInstr{op: 1, imm: 1},             // init: PushConst 1
+			vmInstr{op: 5, arg: hidden},        // StoreLocal init_done
+		)
+		for _, init := range ir.InitLocals {
+			v, err := parseConst(init.Value)
+			if err != nil {
+				return nil, err
+			}
+			prologue = append(prologue, vmInstr{op: 1, imm: v}, vmInstr{op: 5, arg: idx[init.Name]})
+		}
+	}
 	labels := map[string]int{}
 	pc := 0
 	for _, ins := range ir.Instrs {
 		if ins.Op == OpLabel {
-			labels[ins.Label] = pc
+			labels[ins.Label] = base + pc
 			continue
 		}
 		pc++
@@ -110,6 +131,7 @@ func encodeNSC(pou *Pou, ir *IR) ([]byte, error) {
 	}
 	code = append(code, vmInstr{op: 0}) // Halt
 
+	code = append(prologue, code...)
 	payload := len(code) * 16
 	outBytes := make([]byte, nscHeaderSize+payload)
 	copy(outBytes[0:4], []byte("NSB1"))
