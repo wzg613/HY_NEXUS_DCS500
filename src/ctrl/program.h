@@ -117,6 +117,12 @@ class Program {
   std::size_t LocalCount() const noexcept { return localCount_; }
   double Local(std::size_t i) const noexcept { return i < localCount_ ? locals_[i] : 0.0; }
   void SetLocal(std::size_t i, double v) noexcept { if (i < localCount_) locals_[i] = v; }
+  void SetRetainMask(const std::vector<std::uint8_t>& mask) { retainMask_ = mask; }
+  bool LocalRetained(std::size_t i) const noexcept {
+    if (retainMask_.empty()) return true;
+    if (i / 8 >= retainMask_.size()) return false;
+    return (retainMask_[i / 8] & (1u << (i % 8))) != 0;
+  }
 
  private:
   void ResetRuntime() noexcept;
@@ -130,6 +136,7 @@ class Program {
   std::size_t outputCount_ = 0;
   std::size_t localCount_ = 0;
   double locals_[kLocalCapacity] = {0.0};
+  std::vector<std::uint8_t> retainMask_;
   std::uint64_t maxSteps_ = 4096;
   std::uint64_t executions_ = 0;
   std::uint64_t faultCount_ = 0;

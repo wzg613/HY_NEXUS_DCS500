@@ -241,11 +241,14 @@ bool ProgramStore::Load(const std::uint8_t* data, std::size_t size, std::uint32_
   s.localCount = parsed.localCount;
   s.instrCount = static_cast<std::uint32_t>(parsed.code.size());
   s.code = parsed.code;
+  s.retainMask = parsed.retainMask;
+  s.program->SetRetainMask(parsed.retainMask);
   s.used = true;
   if (!Persist(error)) {
     s = Slot{};
     return false;
   }
+  (void)PersistMasks();
   if (idOut != nullptr) *idOut = s.id;
   return true;
 }
@@ -357,10 +360,18 @@ bool ProgramStore::SnapshotLocals(std::string* error) {
   if (f == nullptr) { if (error) *error = "E_LOCALS: open"; return false; }
   const std::uint32_t id = CurrentId();
   const std::uint32_t count = static_cast<std::uint32_t>(p->LocalCount());
-  bool ok = std::fwrite("NXL1", 1, 4, f) == 4 &&
+  const std::uint32_t maskBytes = (count + 7) / 8;
+  std::vector<std::uint8_t> mask(maskBytes, 0);
+  for (std::uint32_t i = 0; i < count; ++i) {
+    if (p->LocalRetained(i)) mask[i / 8] |= static_cast<std::uint8_t>(1u << (i % 8));
+  }
+  bool ok = std::fwrite("NXL2", 1, 4, f) == 4 &&
             std::fwrite(&id, sizeof(id), 1, f) == 1 &&
-            std::fwrite(&count, sizeof(count), 1, f) == 1;
+            std::fwrite(&count, sizeof(count), 1, f) == 1 &&
+            std::fwrite(&maskBytes, sizeof(maskBytes), 1, f) == 1 &&
+            std::fwrite(mask.data(), 1, maskBytes, f) == maskBytes;
   for (std::uint32_t i = 0; ok && i < count; ++i) {
+    if (!p->LocalRetained(i)) continue;
     const double v = p->Local(i);
     ok = std::fwrite(&v, sizeof(v), 1, f) == 1;
   }
@@ -376,17 +387,34 @@ bool ProgramStore::RestoreLocals(std::string* error) {
   if (f == nullptr) { if (errno == ENOENT) return true; if (error) *error = "E_LOCALS: open"; return false; }
   char magic[4] = {};
   std::uint32_t id = 0, count = 0;
-  bool ok = std::fread(magic, 1, 4, f) == 4 && std::memcmp(magic, "NXL1", 4) == 0 &&
-            std::fread(&id, sizeof(id), 1, f) == 1 && std::fread(&count, sizeof(count), 1, f) == 1;
+  bool ok = std::fread(magic, 1, 4, f) == 4 &&
+            std::fread(&id, sizeof(id), 1, f) == 1 &&
+            std::fread(&count, sizeof(count), 1, f) == 1;
   Program* p = Current();
   if (!ok || p == nullptr || id != CurrentId() || count != p->LocalCount()) {
     std::fclose(f);
     return true;
   }
-  for (std::uint32_t i = 0; i < count; ++i) {
-    double v = 0.0;
-    if (std::fread(&v, sizeof(v), 1, f) != 1) break;
-    p->SetLocal(i, v);
+  if (std::memcmp(magic, "NXL1", 4) == 0) {
+    for (std::uint32_t i = 0; i < count; ++i) {
+      double v = 0.0;
+      if (std::fread(&v, sizeof(v), 1, f) != 1) break;
+      p->SetLocal(i, v);
+    }
+  } else if (std::memcmp(magic, "NXL2", 4) == 0) {
+    std::uint32_t maskBytes = 0;
+    if (std::fread(&maskBytes, sizeof(maskBytes), 1, f) != 1 || maskBytes != (count + 7) / 8) {
+      std::fclose(f);
+      return true;
+    }
+    std::vector<std::uint8_t> mask(maskBytes, 0);
+    if (std::fread(mask.data(), 1, maskBytes, f) != maskBytes) { std::fclose(f); return true; }
+    for (std::uint32_t i = 0; i < count; ++i) {
+      if ((mask[i / 8] & (1u << (i % 8))) == 0) continue;
+      double v = 0.0;
+      if (std::fread(&v, sizeof(v), 1, f) != 1) break;
+      p->SetLocal(i, v);
+    }
   }
   std::fclose(f);
   return true;
@@ -448,6 +476,45 @@ bool ProgramStore::RestoreBindings() {
       if (!s.used || s.id != id) continue;
       s.inputBindings = ins;
       s.outputBindings = outs;
+    }
+  }
+  std::fclose(f);
+  return true;
+}
+
+
+bool ProgramStore::PersistMasks() const {
+  const std::string path = dir_ + "/retain.txt";
+  FILE* f = std::fopen((path + ".tmp").c_str(), "w");
+  if (f == nullptr) return false;
+  for (const Slot& s : slots_) {
+    if (!s.used || s.retainMask.empty()) continue;
+    std::fprintf(f, "%u ", s.id);
+    for (std::uint8_t b : s.retainMask) std::fprintf(f, "%02x", b);
+    std::fputc('\n', f);
+  }
+  std::fclose(f);
+  return ::rename((path + ".tmp").c_str(), path.c_str()) == 0;
+}
+
+bool ProgramStore::RestoreMasks() {
+  FILE* f = std::fopen((dir_ + "/retain.txt").c_str(), "r");
+  if (f == nullptr) return errno == ENOENT;
+  char line[512];
+  while (std::fgets(line, sizeof(line), f) != nullptr) {
+    unsigned id = 0;
+    char hex[256] = {};
+    if (std::sscanf(line, "%u %255s", &id, hex) != 2) continue;
+    std::vector<std::uint8_t> mask;
+    for (std::size_t i = 0; hex[i] != 0 && hex[i + 1] != 0; i += 2) {
+      unsigned v = 0;
+      std::sscanf(hex + i, "%2x", &v);
+      mask.push_back(static_cast<std::uint8_t>(v));
+    }
+    for (Slot& s : slots_) {
+      if (!s.used || s.id != id) continue;
+      s.retainMask = mask;
+      s.program->SetRetainMask(mask);
     }
   }
   std::fclose(f);

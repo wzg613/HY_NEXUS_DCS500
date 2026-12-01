@@ -81,6 +81,9 @@ int main(int argc, char** argv) {
   if (!store.RestoreBindings()) {
     std::fprintf(stderr, "restore bindings failed\n");
   }
+  if (!store.RestoreMasks()) {
+    std::fprintf(stderr, "restore retain masks failed\n");
+  }
   nexus::ctrl::ProgramHttpServer server(&store);
   server.SetToken(token);
   if (!server.Start(port, &err)) {

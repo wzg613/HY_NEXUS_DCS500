@@ -62,6 +62,8 @@ class ProgramStore {
   bool RestoreLocals(std::string* error = nullptr);
   bool PersistBindings() const;
   bool RestoreBindings();
+  bool PersistMasks() const;
+  bool RestoreMasks();
 
   // 运行期点位绑定：输入/输出下标 -> 控制器点名称（DI0..DO15/AI0..AO7）。
   bool SetBindings(std::uint32_t id, const std::vector<std::string>& inputs,
@@ -80,6 +82,7 @@ class ProgramStore {
     std::vector<std::string> inputBindings;
     std::vector<std::string> outputBindings;
     std::vector<Instr> code;
+    std::vector<std::uint8_t> retainMask;
     bool used = false;
   };
 

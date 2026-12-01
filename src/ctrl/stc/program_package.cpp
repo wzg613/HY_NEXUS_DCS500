@@ -46,16 +46,22 @@ bool SerializeProgram(const StProgram& program, std::vector<std::uint8_t>* out,
     if (error != nullptr) *error = "E_PACKAGE: program exceeds limits";
     return false;
   }
-  const std::size_t payload = program.code.size() * sizeof(Instr);
+  const std::size_t maskBytes = program.retainMask.empty() ? 0 : (program.localCount + 7) / 8;
+  const std::uint16_t version = maskBytes > 0 ? 2 : kPackageVersion;
+  const std::size_t payload = program.code.size() * sizeof(Instr) + maskBytes;
   out->assign(kPackageHeaderSize + payload, 0);
   std::memcpy(out->data(), "NSB1", 4);
-  Put16(out->data() + 4, kPackageVersion);
+  Put16(out->data() + 4, version);
   Put16(out->data() + 6, static_cast<std::uint16_t>(program.localCount));
   Put32(out->data() + 8, program.inputCount);
   Put32(out->data() + 12, program.outputCount);
   Put32(out->data() + 16, static_cast<std::uint32_t>(program.code.size()));
   Put32(out->data() + 20, static_cast<std::uint32_t>(payload));
-  std::memcpy(out->data() + kPackageHeaderSize, program.code.data(), payload);
+  std::memcpy(out->data() + kPackageHeaderSize, program.code.data(), program.code.size() * sizeof(Instr));
+  if (maskBytes > 0) {
+    std::memcpy(out->data() + kPackageHeaderSize + program.code.size() * sizeof(Instr),
+                program.retainMask.data(), maskBytes);
+  }
   Put32(out->data() + 24, Crc32(out->data() + kPackageHeaderSize, payload));
   return true;
 }
@@ -72,7 +78,8 @@ bool ParseProgramPackage(const std::uint8_t* data, std::size_t size, StProgram* 
     if (error != nullptr) *error = "E_PACKAGE: bad magic";
     return false;
   }
-  if (Get16(data + 4) != kPackageVersion) {
+  const std::uint16_t version = Get16(data + 4);
+  if (version != 1 && version != 2) {
     if (error != nullptr) *error = "E_PACKAGE: unsupported version";
     return false;
   }
@@ -89,7 +96,8 @@ bool ParseProgramPackage(const std::uint8_t* data, std::size_t size, StProgram* 
     if (error != nullptr) *error = "E_PACKAGE: count out of range";
     return false;
   }
-  if (payloadBytes != instrCount * sizeof(Instr)) {
+  const std::size_t maskBytes = version == 2 ? (localCount + 7) / 8 : 0;
+  if (payloadBytes != instrCount * sizeof(Instr) + maskBytes) {
     if (error != nullptr) *error = "E_PACKAGE: payload size mismatch";
     return false;
   }
@@ -103,7 +111,10 @@ bool ParseProgramPackage(const std::uint8_t* data, std::size_t size, StProgram* 
     return false;
   }
   out->code.resize(instrCount);
-  std::memcpy(out->code.data(), payload, payloadBytes);
+  std::memcpy(out->code.data(), payload, instrCount * sizeof(Instr));
+  if (maskBytes > 0) {
+    out->retainMask.assign(payload + instrCount * sizeof(Instr), payload + payloadBytes);
+  }
   out->inputCount = inputCount;
   out->outputCount = outputCount;
   out->localCount = localCount;

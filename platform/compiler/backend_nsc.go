@@ -42,6 +42,7 @@ func encodeNSC(pou *Pou, ir *IR) ([]byte, error) {
 	}
 	base := 0
 	var prologue []vmInstr
+	hiddenIdx := local
 	if len(ir.InitLocals) > 0 {
 		hidden := local
 		local++
@@ -132,10 +133,29 @@ func encodeNSC(pou *Pou, ir *IR) ([]byte, error) {
 	code = append(code, vmInstr{op: 0}) // Halt
 
 	code = append(prologue, code...)
-	payload := len(code) * 16
+	totalLocals := local
+	mask := make([]byte, (totalLocals+7)/8)
+	hasMask := false
+	for _, v := range ir.Vars {
+		if v.Retain && v.Scope != ScopeInput && v.Scope != ScopeOutput {
+			mask[idx[v.Name]/8] |= 1 << (idx[v.Name] % 8)
+			hasMask = true
+		}
+	}
+	if len(ir.InitLocals) > 0 {
+		mask[hiddenIdx/8] |= 1 << (hiddenIdx % 8)
+		hasMask = true
+	}
+	version := uint16(1)
+	if hasMask {
+		version = 2
+	} else {
+		mask = nil
+	}
+	payload := len(code)*16 + len(mask)
 	outBytes := make([]byte, nscHeaderSize+payload)
 	copy(outBytes[0:4], []byte("NSB1"))
-	binary.LittleEndian.PutUint16(outBytes[4:6], nscVersion)
+	binary.LittleEndian.PutUint16(outBytes[4:6], version)
 	binary.LittleEndian.PutUint16(outBytes[6:8], uint16(local))
 	binary.LittleEndian.PutUint32(outBytes[8:12], in)
 	binary.LittleEndian.PutUint32(outBytes[12:16], out)
@@ -149,6 +169,7 @@ func encodeNSC(pou *Pou, ir *IR) ([]byte, error) {
 		binary.LittleEndian.PutUint64(outBytes[off+8:off+16], math.Float64bits(c.imm))
 		off += 16
 	}
+	copy(outBytes[nscHeaderSize+len(code)*16:], mask)
 	crc := crc32.ChecksumIEEE(outBytes[nscHeaderSize:])
 	binary.LittleEndian.PutUint32(outBytes[24:28], crc)
 	return outBytes, nil

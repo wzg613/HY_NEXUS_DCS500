@@ -33,6 +33,7 @@ struct StProgram {
   std::uint32_t outputCount = 0;
   std::uint32_t localCount = 0;
   std::vector<StVar> vars;
+  std::vector<std::uint8_t> retainMask;  // v2：每 bit 一个局部变量
 
   const StVar* Find(const std::string& name) const;
 };
