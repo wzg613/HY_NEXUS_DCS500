@@ -22,6 +22,23 @@ func (s *Store) ListDevices(projectID string) ([]Device, error) {
 	return out, rows.Err()
 }
 
+func (s *Store) ListAllDevices() ([]Device, error) {
+	rows, err := s.db.Query(`SELECT id,project_id,COALESCE(name,''),type,COALESCE(protocol,''),COALESCE(address,''),COALESCE(params_json,'{}') FROM devices`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Device{}
+	for rows.Next() {
+		var d Device
+		if err := rows.Scan(&d.ID, &d.ProjectID, &d.Name, &d.Type, &d.Protocol, &d.Address, &d.Params); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) CreateDevice(d Device) (Device, error) {
 	if d.ID == "" {
 		d.ID = NewID("dev")

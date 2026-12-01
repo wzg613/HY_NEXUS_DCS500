@@ -6,6 +6,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -176,7 +177,20 @@ func (a *API) onlineProject(w http.ResponseWriter, r *http.Request) {
 		vars, _ := a.store.ListVariables(p.ID)
 		for _, v := range vars {
 			row := row{Name: v.Name, Type: v.Type, Scope: v.Scope, Binding: v.Binding}
-			if v.Binding == "" {
+			if strings.HasPrefix(v.Binding, "dev:") {
+				parts := strings.Split(v.Binding, ":")
+				if len(parts) == 3 {
+					if val, ok := a.acq.PointValue(parts[1], parts[2]); ok && val.OK {
+						row.Value, row.OK, row.Quality = val.Value, true, "good"
+					} else if ok {
+						row.Quality = "bad-device"
+					} else {
+						row.Quality = "unreachable"
+					}
+				} else {
+					row.Quality = "bad-point"
+				}
+			} else if v.Binding == "" {
 				row.Quality = "unbound"
 			} else if ioErr != nil {
 				row.Quality = "unreachable"

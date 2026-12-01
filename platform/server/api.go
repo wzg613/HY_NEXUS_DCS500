@@ -5,9 +5,12 @@ import (
 	"net/http"
 )
 
-type API struct{ store *Store }
+type API struct {
+	store *Store
+	acq   *Acquirer
+}
 
-func NewAPI(store *Store) *API { return &API{store: store} }
+func NewAPI(store *Store) *API { return &API{store: store, acq: NewAcquirer(store)} }
 
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()

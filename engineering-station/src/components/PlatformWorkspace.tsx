@@ -16,6 +16,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [deviceDraft, setDeviceDraft] = useState<PlatformDevice | null>(null);
   const [deviceOpen, setDeviceOpen] = useState(false);
   const [pointsDevice, setPointsDevice] = useState<PlatformDevice | null>(null);
+  const [pointOpts, setPointOpts] = useState<{ value: string; label: string; bool: boolean }[]>([]);
   const [refs, setRefs] = useState<{ pouName: string; line: number; text: string }[]>([]);
   const [io, setIo] = useState<IoSnapshot | null>(null);
   const [online, setOnline] = useState<Record<string, { value: number; quality: string }>>({});
@@ -64,6 +65,14 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       setPous(r.pous ?? []);
       const d = await api.listDevices(p.id);
       setDevices(d.devices ?? []);
+      const opts: { value: string; label: string; bool: boolean }[] = [];
+      for (const dev of d.devices ?? []) {
+        const pts = await api.listPoints(dev.id);
+        for (const pt of pts.points ?? []) {
+          opts.push({ value: `dev:${dev.id}:${pt.id}`, label: `${dev.name}.${pt.name}`, bool: pt.type === 'bool' });
+        }
+      }
+      setPointOpts(opts);
       if (r.pous.length) await selectPou(r.pous[0]);
     } catch (e) { setError((e as Error).message); }
   }
@@ -238,6 +247,16 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     URL.revokeObjectURL(a.href);
   }
 
+  function bindingOptions(v: PlatformVariable) {
+    const isBool = v.type.toUpperCase() === 'BOOL';
+    const base = isBool
+      ? Array.from({ length: 16 }, (_, k) => `DI${k}`).concat(Array.from({ length: 16 }, (_, k) => `DO${k}`))
+      : Array.from({ length: 8 }, (_, k) => `AI${k}`).concat(Array.from({ length: 8 }, (_, k) => `AO${k}`));
+    const opts: { value: string; label: string; bool: boolean }[] = base.map((x) => ({ value: x, label: x, bool: isBool }));
+    for (const o of pointOpts) if (o.bool === isBool) opts.push(o);
+    return opts;
+  }
+
   return (
     <div className="shell">
       <header className="menubar">
@@ -348,10 +367,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
                         <select className="input" value={v.binding ?? ''}
                                 onChange={(e) => patchVar(i, { binding: e.target.value })}>
                           <option value="">—</option>
-                          {(v.type.toUpperCase() === 'BOOL'
-                            ? Array.from({ length: 16 }, (_, k) => `DI${k}`).concat(Array.from({ length: 16 }, (_, k) => `DO${k}`))
-                            : Array.from({ length: 8 }, (_, k) => `AI${k}`).concat(Array.from({ length: 8 }, (_, k) => `AO${k}`))
-                          ).map((p) => <option key={p}>{p}</option>)}
+                          {bindingOptions(v).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                         </select>
                       </td>
                       <td>{online[v.name]?.quality === 'good' ? online[v.name].value.toFixed(3) : (online[v.name]?.quality ?? '-')}</td>

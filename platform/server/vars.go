@@ -110,6 +110,9 @@ func bindingMatches(typ, binding string) bool {
 	if binding == "" {
 		return true
 	}
+	if strings.HasPrefix(binding, "dev:") {
+		return true
+	}
 	if len(binding) < 3 {
 		return false
 	}

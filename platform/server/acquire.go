@@ -113,33 +113,22 @@ func (a *API) deviceValues(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "E_DB", err.Error())
 		return
 	}
-	host, port, ok := splitAddr(d.Address)
-	if !ok {
-		writeErr(w, 400, "E_DEVICE", "address must be host:port")
-		return
-	}
+	vals, ts := a.acq.Snapshot(d.ID)
 	out := make([]PointValue, 0, len(points))
-	conn, derr := net.DialTimeout("tcp", host+":"+port, 2*time.Second)
-	if derr == nil {
-		defer conn.Close()
-		_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
-	}
 	for _, p := range points {
 		pv := PointValue{ID: p.ID, Name: p.Name}
-		if derr != nil {
-			pv.Error = derr.Error()
-			out = append(out, pv)
-			continue
-		}
-		v, err := readPoint(conn, p)
-		if err != nil {
-			pv.Error = err.Error()
+		if v, ok := vals[p.ID]; ok {
+			pv.Value, pv.OK, pv.Error = v.Value, v.OK, v.Error
 		} else {
-			pv.Value, pv.OK = v, true
+			pv.Error = "waiting for scan"
 		}
 		out = append(out, pv)
 	}
-	writeJSON(w, 200, map[string]any{"points": out, "ts": time.Now().Format(time.RFC3339)})
+	t := ""
+	if !ts.IsZero() {
+		t = ts.Format(time.RFC3339)
+	}
+	writeJSON(w, 200, map[string]any{"points": out, "ts": t})
 }
 
 func splitAddr(addr string) (string, string, bool) {
