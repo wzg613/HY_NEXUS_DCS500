@@ -55,12 +55,14 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/projects/{id}/libraries", a.listLibraries)
 	mux.HandleFunc("POST /api/v1/projects/{id}/libraries", a.createLibrary)
 	mux.HandleFunc("DELETE /api/v1/libraries/{id}", a.deleteLibrary)
+	mux.HandleFunc("POST /api/v1/login", a.login)
 	mux.HandleFunc("GET /api/v1/license", a.licenseInfo)
+	mux.HandleFunc("GET /api/v1/license/request", a.licenseRequest)
 	mux.HandleFunc("POST /api/v1/license/activate", a.activateLicense)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, 200, map[string]string{"status": "ok"})
 	})
-	return cors(mux)
+	return cors(a.wrapAuth(mux))
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

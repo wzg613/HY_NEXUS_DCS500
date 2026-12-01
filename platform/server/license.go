@@ -215,3 +215,7 @@ func (a *API) activateLicense(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, loadLicense())
 }
+
+func (a *API) licenseRequest(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, 200, map[string]any{"machineId": machineID(), "plan": "perpetual", "type": "activation-request"})
+}
