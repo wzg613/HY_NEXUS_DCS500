@@ -96,6 +96,16 @@ export class PlatformApi {
   restoreVersion(projectId: string, versionId: string) {
     return this.req<PlatformProject>(`/projects/${projectId}/versions/${versionId}/restore`, { method: 'POST', body: '{}' });
   }
+  diffVersion(projectId: string, versionId: string) {
+    return this.req<{ added: string[]; removed: string[]; changed: string[] }>(`/projects/${projectId}/versions/${versionId}/diff`);
+  }
+  listLibraries(projectId: string) {
+    return this.req<{ libraries: { id: string; name: string; version: string; content: string }[] }>(`/projects/${projectId}/libraries`);
+  }
+  createLibrary(projectId: string, l: { name: string; version: string; content?: string }) {
+    return this.req<{ id: string }>(`/projects/${projectId}/libraries`, { method: 'POST', body: JSON.stringify(l) });
+  }
+  deleteLibrary(id: string) { return this.req<{ ok: boolean }>(`/libraries/${id}`, { method: 'DELETE' }); }
   alarms(projectId: string) {
     return this.req<{ alarms: { variable: string; target: string; failures: number; error: string }[] }>(`/projects/${projectId}/alarms`);
   }

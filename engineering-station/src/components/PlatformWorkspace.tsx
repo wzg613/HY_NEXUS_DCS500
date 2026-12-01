@@ -4,6 +4,7 @@ import DeviceDialog from './DeviceDialog';
 import DevicePointsDialog from './DevicePointsDialog';
 import VersionsDialog from './VersionsDialog';
 import AlarmDialog from './AlarmDialog';
+import LibraryDialog from './LibraryDialog';
 import { PlatformApi, PlatformDevice, PlatformDiag, PlatformPou, PlatformPouResult, PlatformProject, PlatformVariable } from '../services/platform';
 import { api as ctrlApi, IoSnapshot } from '../services/api';
 
@@ -25,6 +26,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [alarms, setAlarms] = useState<{ variable: string; target: string; failures: number; error: string }[]>([]);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [alarmOpen, setAlarmOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [pou, setPou] = useState<PlatformPou | null>(null);
   const [diags, setDiags] = useState<PlatformDiag[]>([]);
   const [pkg, setPkg] = useState('');
@@ -276,6 +278,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
         <button className="btn" onClick={newPou} disabled={!project}>新建 POU</button>
         <button className="btn" onClick={exportProject} disabled={!project}>导出</button>
         <button className="btn" onClick={() => setVersionsOpen(true)} disabled={!project}>版本</button>
+        <button className="btn" onClick={() => setLibraryOpen(true)} disabled={!project}>库</button>
         <button className="btn" onClick={() => importRef.current?.click()}>导入</button>
         <input ref={importRef} type="file" accept=".json,.nxexport.json" hidden
                onChange={(e) => { const f = e.target.files?.[0]; if (f) importProject(f); e.target.value = ''; }} />
@@ -441,6 +444,9 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       )}
       {alarmOpen && project && (
         <AlarmDialog projectId={project.id} alarms={alarms} onClose={() => setAlarmOpen(false)} />
+      )}
+      {libraryOpen && project && (
+        <LibraryDialog project={project} onClose={() => setLibraryOpen(false)} />
       )}
     </div>
   );

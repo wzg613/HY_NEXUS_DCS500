@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 )
 
 func (s *Store) ListDevices(projectID string) ([]Device, error) {
@@ -72,6 +73,13 @@ func (a *API) listDevices(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) createDevice(w http.ResponseWriter, r *http.Request) {
+	lic := loadLicense()
+	if os.Getenv("NEXUS_ENFORCE_LICENSE") == "1" && lic.Limits.MaxDevices > 0 {
+		if a.store.CountDevices(r.PathValue("id")) >= lic.Limits.MaxDevices {
+			writeErr(w, 403, "E_LICENSE", "device limit exceeded")
+			return
+		}
+	}
 	var d Device
 	if err := json.NewDecoder(r.Body).Decode(&d); err != nil {
 		writeErr(w, 400, "E_JSON", "invalid json")

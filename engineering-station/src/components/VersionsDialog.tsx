@@ -26,6 +26,13 @@ export default function VersionsDialog(props: {
     catch (e) { setError((e as Error).message); }
   }
 
+  async function compare(v: Version) {
+    try {
+      const d = await api.diffVersion(props.project.id, v.id);
+      window.alert(`新增: ${d.added.join(', ') || '无'}\n删除: ${d.removed.join(', ') || '无'}\n修改: ${d.changed.join(', ') || '无'}`);
+    } catch (e) { setError((e as Error).message); }
+  }
+
   async function restore(v: Version) {
     if (!window.confirm(`恢复版本 ${v.name}？将创建副本项目。`)) return;
     try { const p = await api.restoreVersion(props.project.id, v.id); props.onRestored(p); }
@@ -48,7 +55,10 @@ export default function VersionsDialog(props: {
             {versions.map((v) => (
               <tr key={v.id}>
                 <td>{v.name}</td><td>{v.createdAt}</td>
-                <td><button className="btn" onClick={() => restore(v)}>恢复</button></td>
+                <td>
+                  <button className="btn" onClick={() => compare(v)}>比较</button>
+                  <button className="btn" onClick={() => restore(v)}>恢复</button>
+                </td>
               </tr>
             ))}
             {versions.length === 0 && <tr><td colSpan={3} className="empty">暂无版本</td></tr>}

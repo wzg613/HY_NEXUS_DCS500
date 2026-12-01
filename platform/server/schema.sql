@@ -105,3 +105,10 @@ CREATE TABLE IF NOT EXISTS libraries (
   version TEXT NOT NULL,
   content TEXT
 );
+
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  username TEXT NOT NULL UNIQUE,
+  role TEXT NOT NULL,
+  password_hash TEXT NOT NULL
+);

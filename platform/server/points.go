@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 )
 
 func (s *Store) ListPoints(deviceID string) ([]DevicePoint, error) {
@@ -55,6 +56,13 @@ func (a *API) listPoints(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) createPoint(w http.ResponseWriter, r *http.Request) {
+	lic := loadLicense()
+	if os.Getenv("NEXUS_ENFORCE_LICENSE") == "1" && lic.Limits.MaxPoints > 0 {
+		if a.store.CountPoints(r.PathValue("id")) >= lic.Limits.MaxPoints {
+			writeErr(w, 403, "E_LICENSE", "point limit exceeded")
+			return
+		}
+	}
 	var p DevicePoint
 	if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
 		writeErr(w, 400, "E_JSON", "invalid json")

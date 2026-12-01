@@ -48,10 +48,15 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/projects/{id}/versions", a.saveVersion)
 	mux.HandleFunc("GET /api/v1/projects/{id}/versions", a.listVersions)
 	mux.HandleFunc("POST /api/v1/projects/{id}/versions/{vid}/restore", a.restoreVersion)
+	mux.HandleFunc("GET /api/v1/projects/{id}/versions/{vid}/diff", a.diffVersion)
+	mux.HandleFunc("GET /api/v1/users", a.listUsers)
+	mux.HandleFunc("POST /api/v1/users", a.createUser)
+	mux.HandleFunc("DELETE /api/v1/users/{id}", a.deleteUser)
 	mux.HandleFunc("GET /api/v1/projects/{id}/libraries", a.listLibraries)
 	mux.HandleFunc("POST /api/v1/projects/{id}/libraries", a.createLibrary)
 	mux.HandleFunc("DELETE /api/v1/libraries/{id}", a.deleteLibrary)
 	mux.HandleFunc("GET /api/v1/license", a.licenseInfo)
+	mux.HandleFunc("POST /api/v1/license/activate", a.activateLicense)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, 200, map[string]string{"status": "ok"})
 	})
@@ -78,6 +83,10 @@ func (a *API) listProjects(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
+	if err := a.checkLicense("project"); err != nil {
+		writeErr(w, 403, "E_LICENSE", err.Error())
+		return
+	}
 	var p Project
 	if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
 		writeErr(w, 400, "E_JSON", "invalid json")
