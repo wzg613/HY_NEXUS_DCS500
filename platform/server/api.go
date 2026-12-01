@@ -37,6 +37,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/v1/device-points/{id}", a.updatePoint)
 	mux.HandleFunc("DELETE /api/v1/device-points/{id}", a.deletePoint)
 	mux.HandleFunc("POST /api/v1/devices/{id}/test", a.testDevice)
+	mux.HandleFunc("GET /api/v1/devices/{id}/values", a.deviceValues)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, 200, map[string]string{"status": "ok"})
 	})

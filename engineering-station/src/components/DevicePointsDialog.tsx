@@ -13,12 +13,29 @@ export default function DevicePointsDialog(props: { device: PlatformDevice; onCl
   const [unit, setUnit] = useState('');
   const [test, setTest] = useState('');
   const [error, setError] = useState('');
+  const [values, setValues] = useState<Record<string, { value: number; ok: boolean; error?: string }>>({});
 
   async function load() {
     try { const r = await api.listPoints(props.device.id); setPoints(r.points ?? []); }
     catch (e) { setError((e as Error).message); }
   }
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [props.device.id]);
+
+  useEffect(() => {
+    let stop = false;
+    async function tick() {
+      try {
+        const r = await api.deviceValues(props.device.id);
+        if (stop) return;
+        const map: Record<string, { value: number; ok: boolean; error?: string }> = {};
+        for (const p of r.points ?? []) map[p.id] = { value: p.value, ok: p.ok, error: p.error };
+        setValues(map);
+      } catch { /* 静默 */ }
+    }
+    tick();
+    const t = setInterval(tick, 1500);
+    return () => { stop = true; clearInterval(t); };
+  }, [props.device.id]);
 
   async function add() {
     try {
@@ -54,16 +71,17 @@ export default function DevicePointsDialog(props: { device: PlatformDevice; onCl
         </div>
         {error && <div className="error">{error}</div>}
         <table className="table">
-          <thead><tr><th>名称</th><th>功能</th><th>地址</th><th>类型</th><th>缩放</th><th>单位</th><th></th></tr></thead>
+          <thead><tr><th>名称</th><th>功能</th><th>地址</th><th>类型</th><th>缩放</th><th>单位</th><th>值</th><th></th></tr></thead>
           <tbody>
             {points.map((p) => (
               <tr key={p.id}>
                 <td>{p.name}</td><td>{p.function}</td><td>{p.address}</td>
                 <td>{p.type}</td><td>{p.scale}</td><td>{p.unit}</td>
+                <td>{values[p.id]?.ok ? values[p.id].value.toFixed(3) : (values[p.id]?.error ?? '-')}</td>
                 <td><button className="mini" onClick={() => remove(p)}>×</button></td>
               </tr>
             ))}
-            {points.length === 0 && <tr><td colSpan={7} className="empty">暂无点</td></tr>}
+            {points.length === 0 && <tr><td colSpan={8} className="empty">暂无点</td></tr>}
           </tbody>
         </table>
         <div className="add-row">

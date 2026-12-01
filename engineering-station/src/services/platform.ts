@@ -70,6 +70,10 @@ export class PlatformApi {
     return this.req<DevicePoint>(`/devices/${deviceId}/points`, { method: 'POST', body: JSON.stringify(p) });
   }
   deletePoint(id: string) { return this.req<{ ok: boolean }>(`/device-points/${id}`, { method: 'DELETE' }); }
+  deviceValues(id: string) {
+    return this.req<{ ts: string; points: { id: string; name: string; value: number; ok: boolean; error?: string }[] }>(
+      `/devices/${id}/values`);
+  }
   testDevice(id: string) { return this.req<{ ok: boolean; value?: number; error?: string; ms: number }>(`/devices/${id}/test`, { method: 'POST', body: '{}' }); }
   deleteDevice(id: string) { return this.req<{ ok: boolean }>(`/devices/${id}`, { method: 'DELETE' }); }
   online(projectId: string) {
