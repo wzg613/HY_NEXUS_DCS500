@@ -103,7 +103,8 @@ CREATE TABLE IF NOT EXISTS libraries (
   project_id TEXT NOT NULL,
   name TEXT NOT NULL,
   version TEXT NOT NULL,
-  content TEXT
+  content TEXT,
+  visibility TEXT NOT NULL DEFAULT 'PUBLIC'
 );
 
 CREATE TABLE IF NOT EXISTS users (

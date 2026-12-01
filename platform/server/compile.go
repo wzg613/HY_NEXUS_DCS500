@@ -74,7 +74,7 @@ func (a *API) compileProject(w http.ResponseWriter, r *http.Request) {
 	}
 	srcs := []compiler.Source{}
 	for _, lib := range a.store.orderedLibraries(r.PathValue("id")) {
-		srcs = append(srcs, compiler.Source{Namespace: lib.Name, Body: lib.Content})
+		srcs = append(srcs, compiler.Source{Namespace: lib.Name, Body: lib.Content, Visible: lib.Visibility != "PRIVATE"})
 	}
 	for _, p := range pous {
 		srcs = append(srcs, compiler.Source{Body: p.Body})

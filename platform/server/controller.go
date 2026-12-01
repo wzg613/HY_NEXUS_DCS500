@@ -56,15 +56,22 @@ func (a *API) downloadProject(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "E_PROJECT", "no POUs")
 		return
 	}
-	sources := make([]string, 0, len(pous))
-	for _, p := range pous {
-		sources = append(sources, p.Body)
+	if err := a.store.ValidateLibraries(r.PathValue("id")); err != nil {
+		writeErr(w, 400, "E_LIB", err.Error())
+		return
 	}
 	var reqBody struct {
 		PouName string `json:"pouName"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&reqBody)
-	results, diags := compilerCompile(sources)
+	srcs := []compiler.Source{}
+	for _, lib := range a.store.orderedLibraries(r.PathValue("id")) {
+		srcs = append(srcs, compiler.Source{Namespace: lib.Name, Body: lib.Content, Visible: lib.Visibility != "PRIVATE"})
+	}
+	for _, p := range pous {
+		srcs = append(srcs, compiler.Source{Body: p.Body})
+	}
+	results, diags := compiler.CompileProject(srcs)
 	if diags.HasErrors() {
 		writeJSON(w, 400, map[string]any{"ok": false, "results": results})
 		return

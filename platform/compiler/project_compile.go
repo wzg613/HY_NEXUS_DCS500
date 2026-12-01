@@ -5,6 +5,7 @@ import "strings"
 type Source struct {
 	Namespace string
 	Body      string
+	Visible   bool
 }
 
 // CompileProject 编译带命名空间的工程：库 POU 重命名为 ns__Name，
@@ -31,10 +32,12 @@ func CompileProject(sources []Source) ([]Result, Diagnostics) {
 			oldName := pou.Name
 			newName := src.Namespace + "__" + pou.Name
 			nsMap[src.Namespace][pou.Name] = newName
-			if old, ok := global[pou.Name]; ok && old != newName {
-				ambiguous[pou.Name] = true
-			} else {
-				global[pou.Name] = newName
+			if src.Visible {
+				if old, ok := global[pou.Name]; ok && old != newName {
+					ambiguous[pou.Name] = true
+				} else {
+					global[pou.Name] = newName
+				}
 			}
 			pou.Name = newName
 			renameSelf(pou, oldName, newName)

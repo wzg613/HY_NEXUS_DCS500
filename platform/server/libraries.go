@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 )
@@ -12,18 +13,19 @@ type Library struct {
 	Name         string   `json:"name"`
 	Version      string   `json:"version"`
 	Content      string   `json:"content"`
+	Visibility   string   `json:"visibility,omitempty"`
 	Dependencies []string `json:"dependencies,omitempty"`
 }
 
 func (s *Store) ListLibraries(projectID string) ([]Library, error) {
-	rows, err := s.db.Query(`SELECT id,project_id,name,version,COALESCE(content,'') FROM libraries WHERE project_id=? ORDER BY name`, projectID)
+	rows, err := s.db.Query(`SELECT id,project_id,name,version,COALESCE(content,''),COALESCE(visibility,'PUBLIC') FROM libraries WHERE project_id=? ORDER BY name`, projectID)
 	if err != nil {
 		return nil, err
 	}
 	out := []Library{}
 	for rows.Next() {
 		var l Library
-		if err := rows.Scan(&l.ID, &l.ProjectID, &l.Name, &l.Version, &l.Content); err != nil {
+		if err := rows.Scan(&l.ID, &l.ProjectID, &l.Name, &l.Version, &l.Content, &l.Visibility); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -50,8 +52,8 @@ func (s *Store) CreateLibrary(l Library) (Library, error) {
 	if l.ID == "" {
 		l.ID = NewID("lib")
 	}
-	_, err := s.db.Exec(`INSERT INTO libraries(id,project_id,name,version,content) VALUES(?,?,?,?,?)`,
-		l.ID, l.ProjectID, l.Name, l.Version, l.Content)
+	_, err := s.db.Exec(`INSERT INTO libraries(id,project_id,name,version,content,visibility) VALUES(?,?,?,?,?,?)`,
+		l.ID, l.ProjectID, l.Name, l.Version, l.Content, orderVisibility(l.Visibility))
 	if err != nil {
 		return l, err
 	}
@@ -101,4 +103,38 @@ func (a *API) deleteLibrary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+func orderVisibility(v string) string {
+	if v == "" {
+		return "PUBLIC"
+	}
+	return v
+}
+
+func (s *Store) ValidateLibraries(projectID string) error {
+	libs, err := s.ListLibraries(projectID)
+	if err != nil {
+		return err
+	}
+	byName := map[string]Library{}
+	for _, l := range libs {
+		if old, ok := byName[l.Name]; ok && old.Version != l.Version {
+			return fmt.Errorf("库 %s 存在版本冲突: %s vs %s", l.Name, old.Version, l.Version)
+		}
+		byName[l.Name] = l
+	}
+	for _, l := range libs {
+		for _, dep := range l.Dependencies {
+			parts := strings.SplitN(dep, "@", 2)
+			d, ok := byName[parts[0]]
+			if !ok {
+				return fmt.Errorf("库 %s 依赖 %s 不存在", l.Name, parts[0])
+			}
+			if len(parts) == 2 && parts[1] != "" && parts[1] != d.Version {
+				return fmt.Errorf("库 %s 依赖 %s@%s, 实际版本 %s", l.Name, parts[0], parts[1], d.Version)
+			}
+		}
+	}
+	return nil
 }
