@@ -21,10 +21,13 @@ export class PlatformApi {
   setToken(t: string) { this.token = t; }
 
   login(username: string, password: string) {
-    return this.req<{ token: string; role: string }>('/login', {
+    return this.req<{ token: string; role: string; expiresAt: string }>('/login', {
       method: 'POST', body: JSON.stringify({ username, password }),
     });
   }
+
+  logout() { return this.req<{ ok: boolean }>('/logout', { method: 'POST', body: '{}' }); }
+  refresh() { return this.req<{ expiresAt: string }>('/refresh', { method: 'POST', body: '{}' }); }
 
   private async req<T>(path: string, init: RequestInit = {}): Promise<T> {
     const headers = new Headers(init.headers);

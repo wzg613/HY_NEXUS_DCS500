@@ -30,6 +30,8 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [token, setToken] = useState(() => localStorage.getItem('platform.token') ?? '');
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('');
+  const [role, setRole] = useState(() => localStorage.getItem('platform.role') ?? '');
+  const [expiresAt, setExpiresAt] = useState(() => localStorage.getItem('platform.expires') ?? '');
   const [pou, setPou] = useState<PlatformPou | null>(null);
   const [diags, setDiags] = useState<PlatformDiag[]>([]);
   const [pkg, setPkg] = useState('');
@@ -266,10 +268,22 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       const r = await api.login(username, password);
       api.setToken(r.token);
       localStorage.setItem('platform.token', r.token);
-      setToken(r.token);
+      localStorage.setItem('platform.role', r.role);
+      localStorage.setItem('platform.expires', r.expiresAt);
+      setToken(r.token); setRole(r.role); setExpiresAt(r.expiresAt);
       setMsg(`已登录（${r.role}）`);
       await loadProjects();
     } catch (e) { setError((e as Error).message); }
+  }
+
+  async function logoutPlatform() {
+    try { await api.logout(); } catch { /* ignore */ }
+    api.setToken('');
+    localStorage.removeItem('platform.token');
+    localStorage.removeItem('platform.role');
+    localStorage.removeItem('platform.expires');
+    setToken(''); setRole(''); setExpiresAt('');
+    setMsg('已退出');
   }
 
   function bindingOptions(v: PlatformVariable) {
@@ -305,6 +319,8 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
         <button className="btn" onClick={download} disabled={!pkg}>下载 .nsc</button>
         <button className="btn primary" onClick={downloadToController} disabled={!pou || busy}>下载到控制器</button>
         <span className="spacer" />
+        {token && <span className="muted">{role || '已登录'} {expiresAt ? `· ${expiresAt}` : ''}</span>}
+        {token && <button className="btn" onClick={logoutPlatform}>退出</button>}
         {!token && (
           <>
             <input className="input" style={{ width: 70 }} placeholder="用户" value={username} onChange={(e) => setUsername(e.target.value)} />

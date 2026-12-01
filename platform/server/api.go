@@ -56,6 +56,8 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/projects/{id}/libraries", a.createLibrary)
 	mux.HandleFunc("DELETE /api/v1/libraries/{id}", a.deleteLibrary)
 	mux.HandleFunc("POST /api/v1/login", a.login)
+	mux.HandleFunc("POST /api/v1/logout", a.logout)
+	mux.HandleFunc("POST /api/v1/refresh", a.refresh)
 	mux.HandleFunc("GET /api/v1/license", a.licenseInfo)
 	mux.HandleFunc("GET /api/v1/license/request", a.licenseRequest)
 	mux.HandleFunc("POST /api/v1/license/activate", a.activateLicense)
