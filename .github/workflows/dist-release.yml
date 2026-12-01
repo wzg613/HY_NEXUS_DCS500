@@ -59,7 +59,7 @@ jobs:
       - name: Collect and verify installers
         run: |
           mkdir -p release
-          find artifacts -type f -exec cp -v {} release/ \;
+          find artifacts -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.msi' -o -name '*.exe' -o -name '*.tar.gz' \) -exec cp -v {} release/ \;
           test -n "$(ls -A release)" || { echo "no installers collected"; exit 1; }
           ls -lh release
       - uses: softprops/action-gh-release@v2
