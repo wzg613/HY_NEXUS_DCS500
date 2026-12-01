@@ -1,0 +1,61 @@
+name: dist-release
+
+on:
+  push:
+    tags: ['dist-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: engineering-station/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf build-essential libssl-dev
+      - name: Install frontend deps
+        working-directory: engineering-station
+        run: npm ci
+      - name: Build Tauri bundle
+        working-directory: engineering-station
+        run: npm run tauri build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.platform }}
+          path: engineering-station/src-tauri/target/release/bundle/**
+
+  release:
+    needs: build
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Collect and verify installers
+        run: |
+          mkdir -p release
+          find artifacts -type f -exec cp -v {} release/ \;
+          test -n "$(ls -A release)" || { echo "no installers collected"; exit 1; }
+          ls -lh release
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Nexus DCS Engineering ${{ github.ref_name }}
+          body_path: engineering-station/RELEASE_NOTES_v0.1.0.md
+          files: release/*
+          fail_on_unmatched_files: true
