@@ -41,3 +41,14 @@ type Device struct {
 	Address   string `json:"address"`  // host:port
 	Params    string `json:"params"`   // JSON
 }
+
+type DevicePoint struct {
+	ID       string  `json:"id"`
+	DeviceID string  `json:"deviceId"`
+	Name     string  `json:"name"`
+	Function string  `json:"function"` // coil/discrete/holding/input
+	Address  int     `json:"address"`
+	Type     string  `json:"type"` // bool/int16/uint16/int32/uint32/float32
+	Scale    float64 `json:"scale"`
+	Unit     string  `json:"unit"`
+}

@@ -69,3 +69,14 @@ CREATE TABLE IF NOT EXISTS symbols (
   owner_id TEXT,
   ref_count INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS device_points (
+  id TEXT PRIMARY KEY,
+  device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  function TEXT NOT NULL,
+  address INTEGER NOT NULL,
+  type TEXT NOT NULL,
+  scale REAL NOT NULL DEFAULT 1,
+  unit TEXT
+);

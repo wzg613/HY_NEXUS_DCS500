@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import StEditor from './StEditor';
 import DeviceDialog from './DeviceDialog';
+import DevicePointsDialog from './DevicePointsDialog';
 import { PlatformApi, PlatformDevice, PlatformDiag, PlatformPou, PlatformPouResult, PlatformProject, PlatformVariable } from '../services/platform';
 import { api as ctrlApi, IoSnapshot } from '../services/api';
 
@@ -14,6 +15,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [devices, setDevices] = useState<PlatformDevice[]>([]);
   const [deviceDraft, setDeviceDraft] = useState<PlatformDevice | null>(null);
   const [deviceOpen, setDeviceOpen] = useState(false);
+  const [pointsDevice, setPointsDevice] = useState<PlatformDevice | null>(null);
   const [refs, setRefs] = useState<{ pouName: string; line: number; text: string }[]>([]);
   const [io, setIo] = useState<IoSnapshot | null>(null);
   const [online, setOnline] = useState<Record<string, { value: number; quality: string }>>({});
@@ -277,6 +279,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
                 <li key={d.id} onClick={() => openEditDevice(d)}>
                   <span className="name">{d.name}</span>
                   <span className="chip">{d.protocol}</span>
+                  <button className="mini" title="点表" onClick={(e) => { e.stopPropagation(); setPointsDevice(d); }}>▤</button>
                   <button className="mini" onClick={(e) => { e.stopPropagation(); removeDevice(d); }}>×</button>
                 </li>
               ))}
@@ -394,6 +397,9 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       </main>
       {deviceOpen && (
         <DeviceDialog device={deviceDraft} onSave={saveDevice} onCancel={() => setDeviceOpen(false)} />
+      )}
+      {pointsDevice && (
+        <DevicePointsDialog device={pointsDevice} onClose={() => setPointsDevice(null)} />
       )}
     </div>
   );

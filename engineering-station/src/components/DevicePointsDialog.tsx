@@ -1,0 +1,87 @@
+import { useEffect, useState } from 'react';
+import { DevicePoint, PlatformApi, PlatformDevice } from '../services/platform';
+
+const api = new PlatformApi();
+
+export default function DevicePointsDialog(props: { device: PlatformDevice; onClose: () => void }) {
+  const [points, setPoints] = useState<DevicePoint[]>([]);
+  const [name, setName] = useState('temp');
+  const [fn, setFn] = useState('holding');
+  const [address, setAddress] = useState('0');
+  const [type, setType] = useState('float32');
+  const [scale, setScale] = useState('1');
+  const [unit, setUnit] = useState('');
+  const [test, setTest] = useState('');
+  const [error, setError] = useState('');
+
+  async function load() {
+    try { const r = await api.listPoints(props.device.id); setPoints(r.points ?? []); }
+    catch (e) { setError((e as Error).message); }
+  }
+  useEffect(() => { load(); /* eslint-disable-next-line */ }, [props.device.id]);
+
+  async function add() {
+    try {
+      const p = await api.createPoint(props.device.id, {
+        name, function: fn, address: Number(address) || 0, type, scale: Number(scale) || 1, unit,
+      });
+      setPoints((list) => [...list, p]);
+      setError('');
+    } catch (e) { setError((e as Error).message); }
+  }
+
+  async function remove(p: DevicePoint) {
+    try { await api.deletePoint(p.id); setPoints((list) => list.filter((x) => x.id !== p.id)); }
+    catch (e) { setError((e as Error).message); }
+  }
+
+  async function runTest() {
+    try {
+      const r = await api.testDevice(props.device.id);
+      setTest(r.ok ? `连接成功，寄存器0=${r.value}，${r.ms} ms` : `连接失败：${r.error}（${r.ms} ms）`);
+    } catch (e) { setTest(`连接失败：${(e as Error).message}`); }
+  }
+
+  return (
+    <div className="modal-mask">
+      <div className="modal" style={{ width: 640 }}>
+        <div className="modal-title">点表 · {props.device.name}（{props.device.address}）</div>
+        <div className="modal-actions" style={{ justifyContent: 'flex-start' }}>
+          <button className="btn" onClick={runTest}>测试连接</button>
+          {test && <span className="muted">{test}</span>}
+          <span className="spacer" />
+          <button className="btn" onClick={props.onClose}>关闭</button>
+        </div>
+        {error && <div className="error">{error}</div>}
+        <table className="table">
+          <thead><tr><th>名称</th><th>功能</th><th>地址</th><th>类型</th><th>缩放</th><th>单位</th><th></th></tr></thead>
+          <tbody>
+            {points.map((p) => (
+              <tr key={p.id}>
+                <td>{p.name}</td><td>{p.function}</td><td>{p.address}</td>
+                <td>{p.type}</td><td>{p.scale}</td><td>{p.unit}</td>
+                <td><button className="mini" onClick={() => remove(p)}>×</button></td>
+              </tr>
+            ))}
+            {points.length === 0 && <tr><td colSpan={7} className="empty">暂无点</td></tr>}
+          </tbody>
+        </table>
+        <div className="add-row">
+          <input className="input" style={{ width: 80 }} placeholder="名称" value={name} onChange={(e) => setName(e.target.value)} />
+          <select className="input" value={fn} onChange={(e) => setFn(e.target.value)}>
+            <option value="coil">coil</option><option value="discrete">discrete</option>
+            <option value="holding">holding</option><option value="input">input</option>
+          </select>
+          <input className="input" style={{ width: 60 }} placeholder="地址" value={address} onChange={(e) => setAddress(e.target.value)} />
+          <select className="input" value={type} onChange={(e) => setType(e.target.value)}>
+            <option value="bool">bool</option><option value="int16">int16</option><option value="uint16">uint16</option>
+            <option value="int32">int32</option><option value="uint32">uint32</option><option value="float32">float32</option>
+          </select>
+          <input className="input" style={{ width: 60 }} placeholder="缩放" value={scale} onChange={(e) => setScale(e.target.value)} />
+          <input className="input" style={{ width: 60 }} placeholder="单位" value={unit} onChange={(e) => setUnit(e.target.value)} />
+          <button className="btn primary" onClick={add}>添加</button>
+        </div>
+      </div>
+    </div>
+  );
+}

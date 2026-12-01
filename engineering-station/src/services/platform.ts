@@ -65,6 +65,12 @@ export class PlatformApi {
   updateDevice(id: string, d: Partial<PlatformDevice>) {
     return this.req<PlatformDevice>(`/devices/${id}`, { method: 'PUT', body: JSON.stringify(d) });
   }
+  listPoints(deviceId: string) { return this.req<{ points: DevicePoint[] }>(`/devices/${deviceId}/points`); }
+  createPoint(deviceId: string, p: Partial<DevicePoint>) {
+    return this.req<DevicePoint>(`/devices/${deviceId}/points`, { method: 'POST', body: JSON.stringify(p) });
+  }
+  deletePoint(id: string) { return this.req<{ ok: boolean }>(`/device-points/${id}`, { method: 'DELETE' }); }
+  testDevice(id: string) { return this.req<{ ok: boolean; value?: number; error?: string; ms: number }>(`/devices/${id}/test`, { method: 'POST', body: '{}' }); }
   deleteDevice(id: string) { return this.req<{ ok: boolean }>(`/devices/${id}`, { method: 'DELETE' }); }
   online(projectId: string) {
     return this.req<{ ts: string; error?: string; variables: { name: string; type: string; scope: string; binding: string; value: number; ok: boolean; quality: string }[] }>(
@@ -95,4 +101,10 @@ export interface PlatformSymbol {
 export interface PlatformDevice {
   id: string; projectId: string; name: string;
   type: string; protocol: string; address: string; params: string;
+}
+
+export interface DevicePoint {
+  id: string; deviceId: string; name: string;
+  function: string; address: number; type: string;
+  scale: number; unit: string;
 }
