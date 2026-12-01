@@ -48,7 +48,10 @@ export class ApiClient {
     return this.request('/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) });
   }
 
-  programs() { return this.request<ProgramList>('/ctrl/programs'); }
+  async programs(): Promise<ProgramList> {
+    const r = await this.request<{ data: ProgramList }>('/ctrl/programs');
+    return (r.data ?? (r as unknown as ProgramList));
+  }
   program(id: string) { return this.request<Program>(`/ctrl/programs/${encodeURIComponent(id)}`); }
   activate(id: string) { return this.request<{ active: string; previous: string }>('/ctrl/programs/activate', { method: 'POST', body: JSON.stringify({ id }) }); }
   rollback() { return this.request<{ active: string; previous: string }>('/ctrl/programs/rollback', { method: 'POST', body: '{}' }); }

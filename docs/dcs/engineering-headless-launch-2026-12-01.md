@@ -46,3 +46,16 @@ DISPLAY=:99 xwd -root -out shot.xwd
 - AppImage 解包/依赖完整；
 - Xvfb 下成功启动；
 - 登录页渲染正常（默认后端 `http://127.0.0.1:8085`）。
+
+## 登录与工作区
+
+用 Playwright + headless Chrome 对同一前端执行登录（后台 8085）：
+
+- 地址 `http://127.0.0.1:5180`
+- 账号 `admin / Nexus@Scada2026`
+- 结果：进入工作区，项目树/ST 编辑器/在线状态正常
+
+截图：`engineering-workspace.png`
+
+期间修复：`ApiClient.programs()` 未解包后端 `{data:{...}}`，导致登录后
+ProjectTree 读取 `managerPrograms.length` 崩溃。
