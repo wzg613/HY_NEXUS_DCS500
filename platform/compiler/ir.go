@@ -39,6 +39,7 @@ type IR struct {
 
 // InitLocal 首次扫描初始化（P0：仅字面量/常量）。
 type InitLocal struct {
-	Name  string
-	Value string
+	Name   string
+	Value  string
+	Retain bool
 }

@@ -21,7 +21,7 @@ func lower(pou *Pou, diags Diagnostics) (*IR, Diagnostics) {
 	}
 	for _, v := range pou.Vars {
 		if v.Init != "" && v.Scope != ScopeInput && v.Scope != ScopeOutput {
-			l.ir.InitLocals = append(l.ir.InitLocals, InitLocal{Name: v.Name, Value: v.Init})
+			l.ir.InitLocals = append(l.ir.InitLocals, InitLocal{Name: v.Name, Value: v.Init, Retain: v.Retain})
 		}
 	}
 	return l.ir, l.diag

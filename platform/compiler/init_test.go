@@ -37,6 +37,11 @@ func runVM(t *testing.T, pkg []byte, locals, outs []float64) {
 			a := stack[len(stack)-2]
 			stack = stack[:len(stack)-2]
 			stack = append(stack, a+b)
+		case 8:
+			b := stack[len(stack)-1]
+			a := stack[len(stack)-2]
+			stack = stack[:len(stack)-2]
+			stack = append(stack, a*b)
 		case 14:
 			pc = int(arg)
 			continue
@@ -93,5 +98,32 @@ func TestFBInstanceInit(t *testing.T) {
 	runVM(t, pkg, locals, outs)
 	if outs[0] != 5 {
 		t.Fatalf("y=%v", outs[0])
+	}
+}
+
+func TestInitSplitReload(t *testing.T) {
+	src := "PROGRAM P\nVAR r : DINT := 1; END_VAR\nVAR RETAIN k : DINT := 5; END_VAR\nVAR_OUTPUT y : DINT; END_VAR\nr := r + 1;\nk := k + 1;\ny := k * 1000 + r;\nEND_PROGRAM\n"
+	r := Compile(src)
+	if r.Diagnostics.HasErrors() {
+		t.Fatalf("%v", r.Diagnostics)
+	}
+	pkg, err := (NSCBackend{}).Emit(r.IR)
+	if err != nil {
+		t.Fatal(err)
+	}
+	locals := make([]float64, 64)
+	outs := make([]float64, 64)
+	runVM(t, pkg, locals, outs)
+	if outs[0] != 6002 {
+		t.Fatalf("first y=%v", outs[0])
+	}
+	// 模拟重启：保留 Retain 标志与 k，非 Retain 标志清零
+	locals = make([]float64, 64)
+	locals[1] = 42 // k
+	locals[2] = 1  // init_retain_done
+	locals[3] = 0  // init_nonretain_done
+	runVM(t, pkg, locals, outs)
+	if outs[0] != 43002 {
+		t.Fatalf("reload y=%v", outs[0])
 	}
 }

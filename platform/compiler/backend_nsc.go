@@ -42,19 +42,41 @@ func encodeNSC(pou *Pou, ir *IR) ([]byte, error) {
 	}
 	base := 0
 	var prologue []vmInstr
-	hiddenIdx := local
-	if len(ir.InitLocals) > 0 {
-		hidden := local
-		local++
-		base = 5 + 2*len(ir.InitLocals)
+	retFlag, nonFlag := local, local+1
+	hasInit := len(ir.InitLocals) > 0
+	var retInits, nonInits []InitLocal
+	for _, init := range ir.InitLocals {
+		if init.Retain {
+			retInits = append(retInits, init)
+		} else {
+			nonInits = append(nonInits, init)
+		}
+	}
+	if hasInit {
+		local += 2
+		retStart := 3
+		afterRet := 5 + 2*len(retInits)
+		nonStart := afterRet + 3
+		bodyStart := nonStart + 2 + 2*len(nonInits)
+		base = bodyStart
 		prologue = append(prologue,
-			vmInstr{op: 4, arg: hidden},        // LoadLocal init_done
-			vmInstr{op: 15, arg: 3},            // Jz init
-			vmInstr{op: 14, arg: uint32(base)}, // Jmp body
-			vmInstr{op: 1, imm: 1},             // init: PushConst 1
-			vmInstr{op: 5, arg: hidden},        // StoreLocal init_done
+			vmInstr{op: 4, arg: retFlag}, vmInstr{op: 15, arg: uint32(retStart)},
+			vmInstr{op: 14, arg: uint32(afterRet)},
+			vmInstr{op: 1, imm: 1}, vmInstr{op: 5, arg: retFlag},
 		)
-		for _, init := range ir.InitLocals {
+		for _, init := range retInits {
+			v, err := EvalConst(init.Value)
+			if err != nil {
+				return nil, err
+			}
+			prologue = append(prologue, vmInstr{op: 1, imm: v}, vmInstr{op: 5, arg: idx[init.Name]})
+		}
+		prologue = append(prologue,
+			vmInstr{op: 4, arg: nonFlag}, vmInstr{op: 15, arg: uint32(nonStart)},
+			vmInstr{op: 14, arg: uint32(bodyStart)},
+			vmInstr{op: 1, imm: 1}, vmInstr{op: 5, arg: nonFlag},
+		)
+		for _, init := range nonInits {
 			v, err := EvalConst(init.Value)
 			if err != nil {
 				return nil, err
@@ -142,8 +164,8 @@ func encodeNSC(pou *Pou, ir *IR) ([]byte, error) {
 			hasMask = true
 		}
 	}
-	if len(ir.InitLocals) > 0 {
-		mask[hiddenIdx/8] |= 1 << (hiddenIdx % 8)
+	if hasInit {
+		mask[retFlag/8] |= 1 << (retFlag % 8)
 		hasMask = true
 	}
 	version := uint16(1)
