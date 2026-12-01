@@ -15,3 +15,7 @@ require (
 	modernc.org/mathutil v1.6.0 // indirect
 	modernc.org/memory v1.8.0 // indirect
 )
+
+require nexus-dcs/compiler v0.0.0
+
+replace nexus-dcs/compiler => ../compiler

@@ -17,6 +17,8 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/projects/{id}/pous", a.listPous)
 	mux.HandleFunc("POST /api/v1/projects/{id}/pous", a.createPou)
 	mux.HandleFunc("GET /api/v1/pous/{id}", a.getPou)
+	mux.HandleFunc("POST /api/v1/compile", a.compile)
+	mux.HandleFunc("POST /api/v1/projects/{id}/compile", a.compileProject)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, 200, map[string]string{"status": "ok"})
 	})
