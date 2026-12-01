@@ -125,3 +125,29 @@ func (a *API) restoreVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, out)
 }
+
+func (s *Store) TrimVersions(projectID string, keep int) {
+	rows, err := s.db.Query(`SELECT id FROM project_versions WHERE project_id=? ORDER BY created_at DESC`, projectID)
+	if err != nil {
+		return
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+	rows.Close()
+	for i := keep; i < len(ids); i++ {
+		_, _ = s.db.Exec(`DELETE FROM project_versions WHERE id=?`, ids[i])
+	}
+}
+
+func (s *Store) LoadForces() map[string]map[string]float64 {
+	m, err := s.ListForces()
+	if err != nil {
+		return map[string]map[string]float64{}
+	}
+	return m
+}

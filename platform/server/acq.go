@@ -199,6 +199,13 @@ func writeControllerPoint(conn net.Conn, target string, value float64) error {
 	return nil
 }
 
+func (a *Acquirer) ReloadForces() {
+	m := a.store.LoadForces()
+	a.mu.Lock()
+	a.force = m
+	a.mu.Unlock()
+}
+
 func (a *Acquirer) SetForce(deviceID, pointID string, value float64) {
 	a.mu.Lock()
 	if a.force[deviceID] == nil {

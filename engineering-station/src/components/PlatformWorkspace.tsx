@@ -27,6 +27,9 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [alarmOpen, setAlarmOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [token, setToken] = useState(() => localStorage.getItem('platform.token') ?? '');
+  const [username, setUsername] = useState('admin');
+  const [password, setPassword] = useState('');
   const [pou, setPou] = useState<PlatformPou | null>(null);
   const [diags, setDiags] = useState<PlatformDiag[]>([]);
   const [pkg, setPkg] = useState('');
@@ -45,7 +48,10 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     } catch (e) { setError((e as Error).message); }
   }
 
-  useEffect(() => { loadProjects(); /* eslint-disable-next-line */ }, []);
+  useEffect(() => {
+    if (token) api.setToken(token);
+    loadProjects(); /* eslint-disable-next-line */
+  }, []);
 
   useEffect(() => {
     if (!project) return;
@@ -255,6 +261,17 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     URL.revokeObjectURL(a.href);
   }
 
+  async function loginPlatform() {
+    try {
+      const r = await api.login(username, password);
+      api.setToken(r.token);
+      localStorage.setItem('platform.token', r.token);
+      setToken(r.token);
+      setMsg(`已登录（${r.role}）`);
+      await loadProjects();
+    } catch (e) { setError((e as Error).message); }
+  }
+
   function bindingOptions(v: PlatformVariable) {
     const isBool = v.type.toUpperCase() === 'BOOL';
     const base = isBool
@@ -288,6 +305,13 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
         <button className="btn" onClick={download} disabled={!pkg}>下载 .nsc</button>
         <button className="btn primary" onClick={downloadToController} disabled={!pou || busy}>下载到控制器</button>
         <span className="spacer" />
+        {!token && (
+          <>
+            <input className="input" style={{ width: 70 }} placeholder="用户" value={username} onChange={(e) => setUsername(e.target.value)} />
+            <input className="input" style={{ width: 80 }} type="password" placeholder="密码" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <button className="btn" onClick={loginPlatform}>登录</button>
+          </>
+        )}
         {alarms.length > 0 && <span style={{ color: '#e06c75', cursor: 'pointer' }} onClick={() => setAlarmOpen(true)}>报警 {alarms.length}（写控制器失败）</span>}
         {msg && <span className="muted">{msg}</span>}
         {error && <span style={{ color: '#e06c75' }}>{error}</span>}
