@@ -24,6 +24,15 @@ type Acquirer struct {
 	writeErr  map[string]string
 	writeFail map[string]int
 	stop      chan struct{}
+	stats     AcqStats
+}
+
+type AcqStats struct {
+	LastScan time.Time `json:"lastScan"`
+	ScanMs   int64     `json:"scanMs"`
+	Devices  int       `json:"devices"`
+	Points   int       `json:"points"`
+	Values   int       `json:"values"`
 }
 
 func NewAcquirer(store *Store) *Acquirer {
@@ -49,10 +58,12 @@ func (a *Acquirer) loop() {
 }
 
 func (a *Acquirer) scan() {
+	start := time.Now()
 	devices, err := a.store.ListAllDevices()
 	if err != nil {
 		return
 	}
+	var nPoints, nValues int
 	for _, d := range devices {
 		points, err := a.store.ListPoints(d.ID)
 		if err != nil || len(points) == 0 {
@@ -97,8 +108,17 @@ func (a *Acquirer) scan() {
 			}
 		}
 		conn.Close()
+		nPoints += len(points)
+		for _, v := range vals {
+			if v.OK {
+				nValues++
+			}
+		}
 		a.set(d.ID, vals)
 	}
+	a.mu.Lock()
+	a.stats = AcqStats{LastScan: time.Now(), ScanMs: time.Since(start).Milliseconds(), Devices: len(devices), Points: nPoints, Values: nValues}
+	a.mu.Unlock()
 	a.pushToController()
 }
 
@@ -241,6 +261,12 @@ func applyDefaults(d Device, p *DevicePoint) {
 	if p.WordOrder == "" {
 		p.WordOrder = orderOrDefault(d.WordOrder)
 	}
+}
+
+func (a *Acquirer) Stats() AcqStats {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.stats
 }
 
 func (a *Acquirer) WriteFailures(variableID string) int {

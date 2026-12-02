@@ -126,6 +126,9 @@ export class PlatformApi {
     return this.req<{ id: string }>('/users', { method: 'POST', body: JSON.stringify(u) });
   }
   deleteUser(id: string) { return this.req<{ ok: boolean }>(`/users/${id}`, { method: 'DELETE' }); }
+  diagnostics() {
+    return this.req<{ version: string; uptimeSec: number; devices: number; points: number; values: number; scanMs: number; lastScan: string; controller: string; modbus: string; license: string }>('/diagnostics');
+  }
   getLicense() {
     return this.req<{ status: string; plan: string; machineId: string; customer?: string; features?: string[]; limits?: Record<string, number> }>('/license');
   }

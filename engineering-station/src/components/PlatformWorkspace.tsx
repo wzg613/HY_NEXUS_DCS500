@@ -8,6 +8,7 @@ import LibraryDialog from './LibraryDialog';
 import SettingsDialog from './SettingsDialog';
 import LicenseDialog from './LicenseDialog';
 import UsersDialog from './UsersDialog';
+import DiagnosticsDialog from './DiagnosticsDialog';
 import { PlatformApi, PlatformDevice, PlatformDiag, PlatformPou, PlatformPouResult, PlatformProject, PlatformVariable } from '../services/platform';
 import { api as ctrlApi, IoSnapshot } from '../services/api';
 
@@ -33,6 +34,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [licenseOpen, setLicenseOpen] = useState(false);
   const [usersOpen, setUsersOpen] = useState(false);
+  const [diagOpen, setDiagOpen] = useState(false);
   const [token, setToken] = useState(() => localStorage.getItem('platform.token') ?? '');
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('');
@@ -324,6 +326,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
         <button className="btn" onClick={() => setLibraryOpen(true)} disabled={!project}>库</button>
         <button className="btn" onClick={() => setSettingsOpen(true)}>设置</button>
         <button className="btn" onClick={() => setLicenseOpen(true)}>许可</button>
+        <button className="btn" onClick={() => setDiagOpen(true)}>运行诊断</button>
         {role === 'admin' && <button className="btn" onClick={() => setUsersOpen(true)}>用户</button>}
         <button className="btn" onClick={() => importRef.current?.click()}>导入</button>
         <input ref={importRef} type="file" accept=".json,.nxexport.json" hidden
@@ -506,6 +509,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {licenseOpen && <LicenseDialog onClose={() => setLicenseOpen(false)} />}
       {usersOpen && <UsersDialog onClose={() => setUsersOpen(false)} />}
+      {diagOpen && <DiagnosticsDialog onClose={() => setDiagOpen(false)} />}
     </div>
   );
 }

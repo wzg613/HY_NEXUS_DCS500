@@ -70,3 +70,15 @@ engineering-station: npm test               7 passed
 - 用户密码为 SHA-256（未加盐），生产需替换为 Argon2/bcrypt；
 - 平台 API 默认不启用鉴权（需 `NEXUS_AUTH=1`）；
 - 版本恢复覆盖当前内容，不回滚运行中的控制器程序。
+
+## 8. 运行诊断（P3）
+
+- `GET /api/v1/diagnostics`：版本、运行时长、采集设备/点/有效值、扫描耗时、最近扫描、控制器/Modbus 地址、许可状态。
+- 前端「运行诊断」对话框每 3 秒刷新。
+
+## 9. 端到端测试
+
+- `engineering-station/e2e/platform.spec.ts`：登录 → 工程 → 编译 → 下载 → 在线值；
+- 运行：`CHROME_BIN=<chromium> npm run test:e2e -- e2e/platform.spec.ts`；
+- 依赖平台服务 `:8086`、Vite `:5180`、控制器 `192.168.1.5`；
+- CI 只运行 `e2e/login.spec.ts`（无控制器环境）。

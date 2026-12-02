@@ -3,14 +3,18 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 )
 
 type API struct {
-	store *Store
-	acq   *Acquirer
+	store   *Store
+	acq     *Acquirer
+	started time.Time
 }
 
-func NewAPI(store *Store) *API { return &API{store: store, acq: NewAcquirer(store)} }
+func NewAPI(store *Store) *API {
+	return &API{store: store, acq: NewAcquirer(store), started: time.Now()}
+}
 
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -64,6 +68,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/license/request", a.licenseRequest)
 	mux.HandleFunc("POST /api/v1/license/activate", a.activateLicense)
 	mux.HandleFunc("POST /api/v1/license/transfer", a.transferLicense)
+	mux.HandleFunc("GET /api/v1/diagnostics", a.diagnostics)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, 200, map[string]string{"status": "ok"})
 	})
