@@ -71,6 +71,15 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e -- e2e/login.spec.ts --reporter=list
+      - name: Login E2E
+        shell: bash
+        run: |
+          set +e
+          npm run test:e2e -- e2e/login.spec.ts --reporter=list > e2e.log 2>&1
+          rc=$?
+          if [ $rc -ne 0 ]; then
+            tail -40 e2e.log | while IFS= read -r line; do echo "::error title=e2e::$line"; done
+            exit $rc
+          fi
         env:
           CI: 'true' 
