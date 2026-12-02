@@ -135,3 +135,12 @@ CREATE TABLE IF NOT EXISTS alarm_events (
   created_at TEXT NOT NULL,
   acked INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS point_history (
+  device_id TEXT NOT NULL,
+  point_id TEXT NOT NULL,
+  ts TEXT NOT NULL,
+  value REAL NOT NULL,
+  quality TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_point_history ON point_history(device_id, point_id, ts);

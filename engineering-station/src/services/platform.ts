@@ -95,6 +95,10 @@ export class PlatformApi {
   unforcePoint(deviceId: string, pointId: string) {
     return this.req<{ ok: boolean }>(`/devices/${deviceId}/unforce`, { method: 'POST', body: JSON.stringify({ pointId }) });
   }
+  deviceHistory(deviceId: string, pointId: string, minutes = 60) {
+    return this.req<{ point: string; minutes: number; samples: { ts: string; value: number; quality: string }[] }>(
+      `/devices/${deviceId}/history?pointId=${encodeURIComponent(pointId)}&minutes=${minutes}`);
+  }
   writePoint(deviceId: string, pointId: string, value: number) {
     return this.req<{ ok: boolean; error?: string }>(`/devices/${deviceId}/write`, {
       method: 'POST', body: JSON.stringify({ pointId, value }),

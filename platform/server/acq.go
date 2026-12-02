@@ -26,6 +26,8 @@ type Acquirer struct {
 	stop      chan struct{}
 	stats     AcqStats
 	alarmOn   map[string]bool
+	lastHist  time.Time
+	trimHist  time.Time
 }
 
 type AcqStats struct {
@@ -121,6 +123,7 @@ func (a *Acquirer) scan() {
 	a.stats = AcqStats{LastScan: time.Now(), ScanMs: time.Since(start).Milliseconds(), Devices: len(devices), Points: nPoints, Values: nValues}
 	a.mu.Unlock()
 	a.pushToController()
+	a.sampleHistory(devices)
 }
 
 func (a *Acquirer) pushToController() {
@@ -280,4 +283,25 @@ func (a *Acquirer) WriteError(variableID string) string {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	return a.writeErr[variableID]
+}
+
+func (a *Acquirer) sampleHistory(devices []Device) {
+	if time.Since(a.lastHist) < historyInterval() {
+		return
+	}
+	a.lastHist = time.Now()
+	for _, d := range devices {
+		vals, _ := a.Snapshot(d.ID)
+		for pid, v := range vals {
+			q := "bad"
+			if v.OK {
+				q = "good"
+			}
+			a.store.AddHistory(d.ID, pid, v.Value, q)
+		}
+	}
+	if time.Since(a.trimHist) > 10*time.Minute {
+		a.trimHist = time.Now()
+		a.store.TrimHistory(time.Now().Add(-24 * time.Hour))
+	}
 }

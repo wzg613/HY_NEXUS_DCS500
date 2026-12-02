@@ -45,6 +45,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/device-points/{id}", a.deletePoint)
 	mux.HandleFunc("POST /api/v1/devices/{id}/test", a.testDevice)
 	mux.HandleFunc("GET /api/v1/devices/{id}/values", a.deviceValues)
+	mux.HandleFunc("GET /api/v1/devices/{id}/history", a.deviceHistory)
 	mux.HandleFunc("POST /api/v1/devices/{id}/write", a.writePointValue)
 	mux.HandleFunc("POST /api/v1/devices/{id}/force", a.forcePoint)
 	mux.HandleFunc("POST /api/v1/devices/{id}/unforce", a.unforcePoint)

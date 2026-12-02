@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { DevicePoint, PlatformApi, PlatformDevice } from '../services/platform';
+import HistoryDialog from './HistoryDialog';
 
 const api = new PlatformApi();
 
@@ -17,6 +18,7 @@ export default function DevicePointsDialog(props: { device: PlatformDevice; onCl
   const [writeMsg, setWriteMsg] = useState('');
   const [test, setTest] = useState('');
   const [error, setError] = useState('');
+  const [historyPoint, setHistoryPoint] = useState<DevicePoint | null>(null);
   const [values, setValues] = useState<Record<string, { value: number; ok: boolean; forced?: boolean; error?: string }>>({});
 
   async function load() {
@@ -148,6 +150,10 @@ export default function DevicePointsDialog(props: { device: PlatformDevice; onCl
           <button className="btn primary" onClick={add}>添加</button>
         </div>
       </div>
+      {historyPoint && (
+        <HistoryDialog device={props.device} pointId={historyPoint.id} pointName={historyPoint.name}
+                       onClose={() => setHistoryPoint(null)} />
+      )}
     </div>
   );
 }

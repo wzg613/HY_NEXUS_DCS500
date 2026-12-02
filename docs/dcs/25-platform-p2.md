@@ -91,3 +91,10 @@ engineering-station: npm test               7 passed
   - `GET /projects/{id}/alarm-events`
   - `POST /alarm-events/{id}/ack`
 - 前端报警对话框分「当前」与「历史事件」，支持确认。
+
+## 11. 点历史（P3）
+
+- `point_history`：设备/点/时间/值/质量，默认 5 秒采样（`NEXUS_HISTORY_SEC`）。
+- 保留 24 小时，10 分钟清理一次。
+- `GET /devices/{id}/history?pointId=&minutes=60`。
+- 前端点表「史」查看最近 60 分钟样本与最小/最大值。
