@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 )
 
 var errBadProject = errors.New("project name required")
@@ -55,11 +56,10 @@ func (a *API) importProjectData(in ProjectExport) (Project, error) {
 	if err != nil {
 		return Project{}, err
 	}
-	return a.importInto(p, in)
+	return a.importInto(p, in, false)
 }
 
-func (a *API) importInto(p Project, in ProjectExport) (Project, error) {
-	// 清空现有内容（原地恢复）
+func (a *API) importInto(p Project, in ProjectExport, preserveIDs bool) (Project, error) {
 	_, _ = a.store.db.Exec(`DELETE FROM device_points WHERE device_id IN (SELECT id FROM devices WHERE project_id=?)`, p.ID)
 	_, _ = a.store.db.Exec(`DELETE FROM devices WHERE project_id=?`, p.ID)
 	_, _ = a.store.db.Exec(`DELETE FROM variables WHERE project_id=?`, p.ID)
@@ -73,6 +73,37 @@ func (a *API) importInto(p Project, in ProjectExport) (Project, error) {
 		}
 		idMap[pou.ID] = created.ID
 	}
+	devMap := map[string]string{}
+	pointMap := map[string]string{}
+	_, _ = a.store.db.Exec(`DELETE FROM forces WHERE device_id IN (SELECT id FROM devices WHERE project_id=?)`, p.ID)
+	for _, d := range in.Devices {
+		nd := Device{ID: d.ID, ProjectID: p.ID, Name: d.Name, Type: d.Type, Protocol: d.Protocol, Address: d.Address, Params: d.Params, ByteOrder: d.ByteOrder, WordOrder: d.WordOrder}
+		if !preserveIDs {
+			nd.ID = ""
+		}
+		created, err := a.store.CreateDevice(nd)
+		if err != nil {
+			return p, err
+		}
+		devMap[d.ID] = created.ID
+	}
+	for _, pt := range in.Points {
+		nd := devMap[pt.DeviceID]
+		if nd == "" {
+			continue
+		}
+		if preserveIDs {
+			pt.ID = pt.ID
+		} else {
+			pt.ID = ""
+		}
+		pt.DeviceID = nd
+		created, err := a.store.CreatePoint(pt)
+		if err != nil {
+			return p, err
+		}
+		pointMap[pt.ID] = created.ID
+	}
 	grouped := map[string][]Variable{}
 	for _, v := range in.Variables {
 		nid := idMap[v.PouID]
@@ -84,6 +115,16 @@ func (a *API) importInto(p Project, in ProjectExport) (Project, error) {
 		if nid == "" {
 			continue
 		}
+		if strings.HasPrefix(v.Binding, "dev:") {
+			parts := strings.Split(v.Binding, ":")
+			if len(parts) == 3 {
+				d := devMap[parts[1]]
+				pt := pointMap[parts[2]]
+				if d != "" && pt != "" {
+					v.Binding = "dev:" + d + ":" + pt
+				}
+			}
+		}
 		v.ID = ""
 		v.ProjectID = p.ID
 		v.PouID = nid
@@ -94,25 +135,16 @@ func (a *API) importInto(p Project, in ProjectExport) (Project, error) {
 			return p, err
 		}
 	}
-	_, _ = a.store.db.Exec(`DELETE FROM forces WHERE device_id IN (SELECT id FROM devices WHERE project_id=?)`, p.ID)
-	devMap := map[string]string{}
-	for _, d := range in.Devices {
-		nd, err := a.store.CreateDevice(Device{ProjectID: p.ID, Name: d.Name, Type: d.Type, Protocol: d.Protocol, Address: d.Address, Params: d.Params, ByteOrder: d.ByteOrder, WordOrder: d.WordOrder})
-		if err != nil {
-			return p, err
-		}
-		devMap[d.ID] = nd.ID
-	}
-	for _, pt := range in.Points {
-		nd := devMap[pt.DeviceID]
+	for _, f := range in.Forces {
+		nd := devMap[f.DeviceID]
 		if nd == "" {
 			continue
 		}
-		pt.ID = ""
-		pt.DeviceID = nd
-		if _, err := a.store.CreatePoint(pt); err != nil {
-			return p, err
+		npt := pointMap[f.PointID]
+		if npt == "" {
+			continue
 		}
+		_, _ = a.store.db.Exec(`INSERT INTO forces(device_id,point_id,value) VALUES(?,?,?) ON CONFLICT(device_id,point_id) DO UPDATE SET value=excluded.value`, nd, npt, f.Value)
 	}
 	return p, nil
 }

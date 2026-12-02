@@ -118,7 +118,7 @@ func (a *API) restoreVersion(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "E_NOT_FOUND", "project not found")
 		return
 	}
-	out, err := a.importInto(p, exp)
+	out, err := a.importInto(p, exp, true)
 	if err != nil {
 		writeErr(w, 400, "E_IMPORT", err.Error())
 		return

@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"nexus-dcs/compiler"
 )
@@ -74,6 +75,9 @@ func (a *API) compileProject(w http.ResponseWriter, r *http.Request) {
 	}
 	srcs := []compiler.Source{}
 	for _, lib := range a.store.orderedLibraries(r.PathValue("id")) {
+		if strings.TrimSpace(lib.Content) == "" {
+			continue
+		}
 		srcs = append(srcs, compiler.Source{Namespace: lib.Name, Body: lib.Content, Visible: lib.Visibility != "PRIVATE"})
 	}
 	for _, p := range pous {

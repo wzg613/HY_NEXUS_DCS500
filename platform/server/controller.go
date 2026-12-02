@@ -66,6 +66,9 @@ func (a *API) downloadProject(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&reqBody)
 	srcs := []compiler.Source{}
 	for _, lib := range a.store.orderedLibraries(r.PathValue("id")) {
+		if strings.TrimSpace(lib.Content) == "" {
+			continue
+		}
 		srcs = append(srcs, compiler.Source{Namespace: lib.Name, Body: lib.Content, Visible: lib.Visibility != "PRIVATE"})
 	}
 	for _, p := range pous {
