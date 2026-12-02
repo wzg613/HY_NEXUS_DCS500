@@ -25,6 +25,7 @@ type Acquirer struct {
 	writeFail map[string]int
 	stop      chan struct{}
 	stats     AcqStats
+	alarmOn   map[string]bool
 }
 
 type AcqStats struct {
@@ -36,7 +37,7 @@ type AcqStats struct {
 }
 
 func NewAcquirer(store *Store) *Acquirer {
-	a := &Acquirer{store: store, values: map[string]map[string]AcqValue{}, updated: map[string]time.Time{}, force: map[string]map[string]float64{}, writeErr: map[string]string{}, writeFail: map[string]int{}, stop: make(chan struct{})}
+	a := &Acquirer{store: store, values: map[string]map[string]AcqValue{}, updated: map[string]time.Time{}, force: map[string]map[string]float64{}, writeErr: map[string]string{}, writeFail: map[string]int{}, alarmOn: map[string]bool{}, stop: make(chan struct{})}
 	if f, err := store.ListForces(); err == nil {
 		a.force = f
 	}

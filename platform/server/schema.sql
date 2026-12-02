@@ -124,3 +124,14 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS alarm_events (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  variable TEXT NOT NULL,
+  target TEXT,
+  message TEXT NOT NULL,
+  severity TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  acked INTEGER NOT NULL DEFAULT 0
+);

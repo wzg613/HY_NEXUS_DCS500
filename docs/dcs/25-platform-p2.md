@@ -82,3 +82,12 @@ engineering-station: npm test               7 passed
 - 运行：`CHROME_BIN=<chromium> npm run test:e2e -- e2e/platform.spec.ts`；
 - 依赖平台服务 `:8086`、Vite `:5180`、控制器 `192.168.1.5`；
 - CI 只运行 `e2e/login.spec.ts`（无控制器环境）。
+
+## 10. 报警历史（P3）
+
+- `alarm_events`：变量、目标、消息、级别、时间、确认状态。
+- 写控制器失败首次发生时落库（去重，恢复后重置）。
+- API：
+  - `GET /projects/{id}/alarm-events`
+  - `POST /alarm-events/{id}/ack`
+- 前端报警对话框分「当前」与「历史事件」，支持确认。

@@ -142,6 +142,10 @@ export class PlatformApi {
   putSettings(s: { versionKeep: number; autoSnapshot: boolean; cleanupDays: number }) {
     return this.req<{ versionKeep: number; autoSnapshot: boolean; cleanupDays: number }>('/settings', { method: 'PUT', body: JSON.stringify(s) });
   }
+  alarmEvents(projectId: string) {
+    return this.req<{ events: { id: string; variable: string; target: string; message: string; severity: string; createdAt: string; acked: boolean }[] }>(`/projects/${projectId}/alarm-events`);
+  }
+  ackAlarmEvent(id: string) { return this.req<{ ok: boolean }>(`/alarm-events/${id}/ack`, { method: 'POST', body: '{}' }); }
   alarms(projectId: string) {
     return this.req<{ alarms: { variable: string; target: string; failures: number; error: string }[] }>(`/projects/${projectId}/alarms`);
   }

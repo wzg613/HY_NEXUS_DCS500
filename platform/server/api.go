@@ -49,6 +49,8 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/devices/{id}/force", a.forcePoint)
 	mux.HandleFunc("POST /api/v1/devices/{id}/unforce", a.unforcePoint)
 	mux.HandleFunc("GET /api/v1/projects/{id}/alarms", a.listAlarms)
+	mux.HandleFunc("GET /api/v1/projects/{id}/alarm-events", a.listAlarmEvents)
+	mux.HandleFunc("POST /api/v1/alarm-events/{id}/ack", a.ackAlarmEvent)
 	mux.HandleFunc("POST /api/v1/projects/{id}/versions", a.saveVersion)
 	mux.HandleFunc("GET /api/v1/projects/{id}/versions", a.listVersions)
 	mux.HandleFunc("POST /api/v1/projects/{id}/versions/{vid}/restore", a.restoreVersion)
