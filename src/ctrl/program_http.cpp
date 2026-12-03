@@ -162,6 +162,30 @@ HttpReply ProgramHttpServer::Handle(const std::string& method, const std::string
     r.status = 200; r.body = os.str(); return r;
   }
 
+  if (method == "POST" && path.rfind("/ctrl/tasks/", 0) == 0 && path.size() >= 18 &&
+      path.substr(path.size() - 5) == "/load") {
+    const std::string id = path.substr(12, path.size() - 12 - 5);
+    std::string lerr;
+    if (!store_->LoadTaskProgram(id, reinterpret_cast<const std::uint8_t*>(body.data()), body.size(), &lerr)) {
+      r.status = 400; r.body = JsonError("E_PACKAGE", lerr); return r;
+    }
+    r.status = 200; r.body = "{\"ok\":true}"; return r;
+  }
+
+  if (method == "POST" && path.rfind("/ctrl/tasks/", 0) == 0 && path.size() >= 22 &&
+      path.substr(path.size() - 9) == "/bindings") {
+    const std::string id = path.substr(12, path.size() - 12 - 9);
+    std::vector<std::string> ins, outs;
+    if (!ParseStringArray(body, "inputs", &ins) || !ParseStringArray(body, "outputs", &outs)) {
+      r.status = 400; r.body = JsonError("E_BINDING", "inputs/outputs required"); return r;
+    }
+    std::string berr;
+    if (!store_->SetTaskBindings(id, ins, outs, &berr)) {
+      r.status = 400; r.body = JsonError("E_BINDING", berr); return r;
+    }
+    r.status = 200; r.body = "{\"ok\":true}"; return r;
+  }
+
   if (method == "PUT" && path.rfind("/ctrl/tasks/", 0) == 0) {
     if (tasks_ == nullptr) { r.status = 503; r.body = JsonError("E_TASK", "tasks not ready"); return r; }
     const std::string id = path.substr(12);

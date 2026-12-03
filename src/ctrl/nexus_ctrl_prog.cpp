@@ -115,11 +115,9 @@ int main(int argc, char** argv) {
         return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now().time_since_epoch()).count());
       };
-      auto runOnce = [&]() {
-        nexus::ctrl::Program* p = store.Current();
+      auto runProgram = [&](nexus::ctrl::Program* p, const std::vector<std::string>& ins,
+                            const std::vector<std::string>& outs) {
         if (p == nullptr) return;
-        std::vector<std::string> ins, outs;
-        store.Bindings(store.CurrentId(), &ins, &outs);
         std::vector<nexus::ctrl::IoEntry> in(ins.size());
         for (std::size_t i = 0; i < ins.size(); ++i) {
           PointRef ref;
@@ -137,6 +135,13 @@ int main(int argc, char** argv) {
           }
         }
       };
+      auto runOnce = [&]() {
+        nexus::ctrl::Program* p = store.Current();
+        if (p == nullptr) return;
+        std::vector<std::string> ins, outs;
+        store.Bindings(store.CurrentId(), &ins, &outs);
+        runProgram(p, ins, outs);
+      };
       while (!g_stop) {
         if (tasks.List().empty()) {
           runOnce();
@@ -150,8 +155,12 @@ int main(int argc, char** argv) {
           continue;
         }
         for (const auto& id : due) {
+          auto p = store.TaskProgram(id);
+          if (p == nullptr) continue;
+          std::vector<std::string> ins, outs;
+          store.TaskBindings(id, &ins, &outs);
           const std::uint64_t t0 = nowMs();
-          runOnce();
+          runProgram(p.get(), ins, outs);
           tasks.Complete(id, now, nowMs() - t0);
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(2));

@@ -78,7 +78,23 @@ class ProgramStore {
   bool Bindings(std::uint32_t id, std::vector<std::string>* inputs,
                 std::vector<std::string>* outputs) const;
 
+  // 多任务：每任务独立 Program 与绑定。
+  bool LoadTaskProgram(const std::string& taskId, const std::uint8_t* data, std::size_t size,
+                       std::string* error);
+  std::shared_ptr<Program> TaskProgram(const std::string& taskId) const;
+  bool SetTaskBindings(const std::string& taskId, const std::vector<std::string>& inputs,
+                       const std::vector<std::string>& outputs, std::string* error);
+  bool TaskBindings(const std::string& taskId, std::vector<std::string>* inputs,
+                    std::vector<std::string>* outputs) const;
+
  private:
+  struct TaskSlot {
+    std::string id;
+    std::shared_ptr<Program> program;
+    std::vector<std::string> inputs;
+    std::vector<std::string> outputs;
+  };
+
   struct Slot {
     std::unique_ptr<Program> program;
     std::uint32_t id = 0;
@@ -105,6 +121,7 @@ class ProgramStore {
   std::string BreakpointsPath() const;
 
   std::array<Slot, kSlots> slots_{};
+  std::vector<TaskSlot> taskSlots_;
   std::atomic<Program*> current_{nullptr};
   std::atomic<std::uint32_t> currentId_{0};
   std::atomic<std::uint32_t> previousId_{0};

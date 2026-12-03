@@ -643,5 +643,83 @@ bool ProgramStore::RestoreMasks() {
   return true;
 }
 
+
+bool ProgramStore::LoadTaskProgram(const std::string& taskId, const std::uint8_t* data,
+                                   std::size_t size, std::string* error) {
+  if (taskId.empty()) { if (error != nullptr) *error = "E_TASK: id required"; return false; }
+  stc::StProgram parsed;
+  std::string perr;
+  if (!stc::ParseProgramPackage(data, size, &parsed, &perr)) {
+    if (error != nullptr) *error = perr;
+    return false;
+  }
+  auto program = std::make_shared<Program>();
+  if (!program->LoadWithLocals(parsed.code.data(), parsed.code.size(), parsed.inputCount,
+                               parsed.outputCount, parsed.localCount, error)) {
+    return false;
+  }
+  std::vector<VarInfo> meta;
+  meta.reserve(parsed.vars.size());
+  for (const auto& v : parsed.vars) {
+    VarInfo m;
+    m.name = v.name;
+    m.type = static_cast<std::uint8_t>(v.type);
+    m.scope = v.input ? 0 : (v.local ? 2 : 1);
+    m.index = static_cast<std::uint16_t>(v.index);
+    meta.push_back(m);
+  }
+  program->SetVarMeta(meta);
+  program->SetRetainMask(parsed.retainMask);
+  std::lock_guard<std::mutex> lock(mu_);
+  for (auto& t : taskSlots_) {
+    if (t.id == taskId) {
+      t.program = program;
+      return true;
+    }
+  }
+  TaskSlot slot;
+  slot.id = taskId;
+  slot.program = program;
+  taskSlots_.push_back(std::move(slot));
+  return true;
+}
+
+std::shared_ptr<Program> ProgramStore::TaskProgram(const std::string& taskId) const {
+  std::lock_guard<std::mutex> lock(mu_);
+  for (const auto& t : taskSlots_) {
+    if (t.id == taskId) return t.program;
+  }
+  return nullptr;
+}
+
+bool ProgramStore::SetTaskBindings(const std::string& taskId, const std::vector<std::string>& inputs,
+                                   const std::vector<std::string>& outputs, std::string* error) {
+  std::lock_guard<std::mutex> lock(mu_);
+  for (auto& t : taskSlots_) {
+    if (t.id != taskId) continue;
+    if (inputs.size() != t.program->InputCount() || outputs.size() != t.program->OutputCount()) {
+      if (error != nullptr) *error = "E_BINDING: size mismatch";
+      return false;
+    }
+    t.inputs = inputs;
+    t.outputs = outputs;
+    return true;
+  }
+  if (error != nullptr) *error = "E_TASK: unknown task";
+  return false;
+}
+
+bool ProgramStore::TaskBindings(const std::string& taskId, std::vector<std::string>* inputs,
+                                std::vector<std::string>* outputs) const {
+  std::lock_guard<std::mutex> lock(mu_);
+  for (const auto& t : taskSlots_) {
+    if (t.id != taskId) continue;
+    if (inputs != nullptr) *inputs = t.inputs;
+    if (outputs != nullptr) *outputs = t.outputs;
+    return true;
+  }
+  return false;
+}
+
 }  // namespace ctrl
 }  // namespace nexus

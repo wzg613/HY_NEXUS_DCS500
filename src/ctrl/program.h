@@ -124,6 +124,7 @@ class Program {
   std::uint64_t Executions() const noexcept { return executions_; }
   std::uint64_t FaultCount() const noexcept { return faultCount_; }
   std::size_t InstructionCount() const noexcept { return code_.size(); }
+  std::size_t InputCount() const noexcept { return inputCount_; }
   std::size_t OutputCount() const noexcept { return outputCount_; }
   std::size_t LocalCount() const noexcept { return localCount_; }
   double Local(std::size_t i) const noexcept { return i < localCount_ ? locals_[i] : 0.0; }
