@@ -244,3 +244,8 @@ button { font: inherit; }
 .tree-group .tree-caret { width: 10px; }
 .tree-children { border-left: 1px solid #1d242d; margin-left: 12px; padding-left: 0; }
 .tree-row.device .chip { max-width: 60px; overflow: hidden; text-overflow: ellipsis; }
+
+/* 修复：.list li 的 flex 导致项目行与子树左右并排 */
+.tree-projects > li { display: block; padding: 0; }
+.tree-row.project { width: 100%; }
+.tree-children { display: block; }

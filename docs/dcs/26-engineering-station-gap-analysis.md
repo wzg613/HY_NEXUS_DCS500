@@ -386,3 +386,9 @@ login/workbench E2E PASS
   - FBD：拖入画布添加功能块；
 - 声明表新增「常量」列，变量模型/API 持久化 `constant`；
 - 后端单测覆盖常量持久化。
+
+### 左侧树错位修复
+
+- 根因：`.list li` 的 `display:flex` 使项目行与子树左右并排；
+- 修复：`.tree-projects > li { display:block }`，项目行 `width:100%`；
+- 结果：项目行与设备/程序/任务按层级上下排列，选中条覆盖整行。
