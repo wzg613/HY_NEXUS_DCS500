@@ -236,3 +236,11 @@ button { font: inherit; }
 
 .tb-title { display: block; width: 100%; text-align: left; background: transparent; border: 0; cursor: pointer; }
 .decl-pane .var-table td:first-child .input { min-width: 74px; }
+
+.tree-row.depth0 { padding-left: 6px; }
+.tree-row.depth1 { padding-left: 20px; }
+.tree-row.depth2 { padding-left: 34px; }
+.tree-group.sub { padding-left: 18px; }
+.tree-group .tree-caret { width: 10px; }
+.tree-children { border-left: 1px solid #1d242d; margin-left: 12px; padding-left: 0; }
+.tree-row.device .chip { max-width: 60px; overflow: hidden; text-overflow: ellipsis; }

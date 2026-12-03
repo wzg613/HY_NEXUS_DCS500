@@ -66,10 +66,13 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [declH, setDeclH] = useState(() => Number(localStorage.getItem('wb.declH') ?? 220));
   const [declCollapsed, setDeclCollapsed] = useState(() => localStorage.getItem('wb.declCollapsed') === '1');
   const [toolboxQuery, setToolboxQuery] = useState('');
+  const [expandedProjects, setExpandedProjects] = useState<string[]>([]);
+  const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
+  const [expandedDevices, setExpandedDevices] = useState<string[]>([]);
   const [closedGroups, setClosedGroups] = useState<string[]>([]);
   const fbdApi = useRef<{ addBlock: (type: string) => void; addVar: (dir: 'input' | 'output') => void } | null>(null);
   const editorApi = useRef<{ insert: (text: string) => void } | null>(null);
-  const [leftW, setLeftW] = useState(() => Number(localStorage.getItem('wb.left') ?? 260));
+  const [leftW, setLeftW] = useState(() => Number(localStorage.getItem('wb.left') ?? 280));
   const [rightW, setRightW] = useState(() => Number(localStorage.getItem('wb.right') ?? 360));
   const [collapsed, setCollapsed] = useState<{ left: boolean; right: boolean; bottom: boolean }>(() => {
     try { return JSON.parse(localStorage.getItem('wb.collapsed') ?? '{"left":false,"right":false,"bottom":false}'); }
@@ -153,6 +156,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
 
   async function selectProject(p: PlatformProject) {
     setProject(p); setPou(null); setDiags([]); setPkg(''); setVariables([]); setOpenPous([]); setMessages([]); setDirtyIds([]);
+    setExpandedProjects((list) => (list.includes(p.id) ? list : [...list, p.id]));
     try {
       const r = await api.listPous(p.id);
       setPous(r.pous ?? []);
@@ -794,56 +798,89 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
           <div className="pane-head">项目 <span className="badge">{projects.length}</span><span className="spacer" /><button className="mini" title="折叠" onClick={() => setCollapsed({ ...collapsed, left: true })}>‹</button></div>
           <div className="tree-scroll">
             <ul className="list tree-projects">
-              {projects.map((p) => (
-                <li key={p.id}>
-                  <div className={`tree-row project ${project?.id === p.id ? 'selected' : ''}`} onClick={() => selectProject(p)}
-                       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setCtx({ x: e.clientX, y: e.clientY, kind: 'project', id: p.id }); }}>
-                    <span className="tree-caret">{project?.id === p.id ? '▾' : '▸'}</span>
-                    <span className="tree-ico">▣</span><span className="name">{p.name}</span>
-                  </div>
-                  {project?.id === p.id && (
-                    <div className="tree-children">
-                      <div className="tree-group"><span>▾ 设备</span><span className="badge">{devices.length}</span>
-                        <button className="mini" title="添加设备" onClick={openAddDevice}>＋</button>
-                      </div>
-                      {devices.map((d) => (
-                        <div key={d.id} className="tree-row device" onClick={() => openEditDevice(d)}
-                             onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setCtx({ x: e.clientX, y: e.clientY, kind: 'device', id: d.id }); }}>
-                          <span className="tree-ico">◈</span><span className="name">{d.name}</span><span className="chip">{d.protocol}</span>
-                          <button className="mini" title="点表" onClick={(e) => { e.stopPropagation(); setPointsDevice(d); }}>▤</button>
-                          <button className="mini" title="删除" onClick={(e) => { e.stopPropagation(); removeDevice(d); }}>×</button>
-                        </div>
-                      ))}
-                      <div className="tree-group"><span>▾ POU</span><span className="badge">{pous.length}</span></div>
-                      {pous.map((p2) => (
-                        <div key={p2.id} className={`tree-row pou ${pou?.id === p2.id ? 'selected' : ''}`} onClick={() => selectPou(p2)}
-                             onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setCtx({ x: e.clientX, y: e.clientY, kind: 'pou', id: p2.id }); }}>
-                          <span className="tree-ico">{p2.kind === 'PROGRAM' ? '▤' : p2.kind === 'INSTANCE_DB' ? '▥' : 'ƒ'}</span>
-                          <span className="name">{p2.name}</span><span className="chip">{p2.kind}</span>
-                        </div>
-                      ))}
-                      <div className="tree-group"><span>▾ 任务</span><span className="badge">{tasks.length}</span>
-                        <button className="mini" title="任务配置" onClick={() => setTasksOpen(true)}>＋</button>
-                      </div>
-                      {tasks.map((t) => (
-                        <div key={t.id} className={`tree-row task ${selIec?.kind === 'task' && selIec.id === t.id ? 'selected' : ''}`}
-                             onClick={() => { setSelIec({ kind: 'task', id: t.id }); setInspectorTab('properties'); }}>
-                          <span className="tree-ico">◷</span><span className="name">{t.name}</span><span className="chip">{t.intervalMs}ms</span>
-                        </div>
-                      ))}
-                      <div className="tree-group"><span>▾ 全局标签</span><span className="badge">{tags.length}</span>
-                        <button className="mini" title="全局标签" onClick={() => setTagsOpen(true)}>＋</button>
-                      </div>
-                      {tags.map((t) => (
-                        <div key={t.id} className={`tree-row tag ${selIec?.kind === 'tag' && selIec.id === t.id ? 'selected' : ''}`}
-                             onClick={() => { setSelIec({ kind: 'tag', id: t.id }); setInspectorTab('properties'); }}>
-                          <span className="tree-ico">#</span><span className="name">{t.name}</span><span className="chip">{t.type}</span>
-                        </div>
-                      ))}
+              {projects.map((p) => {
+                const pOpen = expandedProjects.includes(p.id);
+                return (
+                  <li key={p.id}>
+                    <div className={`tree-row project depth0 ${project?.id === p.id ? 'selected' : ''}`}
+                         onClick={() => { if (project?.id !== p.id) void selectProject(p); setExpandedProjects((l) => (l.includes(p.id) ? l : [...l, p.id])); }}
+                         onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setCtx({ x: e.clientX, y: e.clientY, kind: 'project', id: p.id }); }}>
+                      <span className="tree-caret" onClick={(e) => { e.stopPropagation(); setExpandedProjects((l) => (l.includes(p.id) ? l.filter((x) => x !== p.id) : [...l, p.id])); }}>{pOpen ? '▾' : '▸'}</span>
+                      <span className="tree-ico">▣</span><span className="name">{p.name}</span>
                     </div>
-                  )}
-                </li>
-              ))}
+                    {pOpen && (
+                      <div className="tree-children">
+                        <div className="tree-group" onClick={() => setCollapsedGroups((l) => (l.includes('dev') ? l.filter((x) => x !== 'dev') : [...l, 'dev']))}>
+                          <span className="tree-caret">{collapsedGroups.includes('dev') ? '▸' : '▾'}</span>
+                          <span>设备</span><span className="badge">{devices.length}</span>
+                          <button className="mini" title="添加设备" onClick={(e) => { e.stopPropagation(); openAddDevice(); }}>＋</button>
+                        </div>
+                        {!collapsedGroups.includes('dev') && devices.map((d) => {
+                          const dOpen = expandedDevices.includes(d.id);
+                          const pointCount = pointOpts.filter((o) => o.value.startsWith(`dev:${d.id}:`)).length;
+                          return (
+                            <div key={d.id}>
+                              <div className="tree-row device depth1" onClick={() => openEditDevice(d)}
+                                   onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setCtx({ x: e.clientX, y: e.clientY, kind: 'device', id: d.id }); }}>
+                                <span className="tree-caret" onClick={(e) => { e.stopPropagation(); setExpandedDevices((l) => (l.includes(d.id) ? l.filter((x) => x !== d.id) : [...l, d.id])); }}>{dOpen ? '▾' : '▸'}</span>
+                                <span className="tree-ico">▤</span><span className="name">{d.name}</span>
+                              </div>
+                              {dOpen && (
+                                <div className="tree-sub">
+                                  <div className="tree-row depth2" onClick={() => setPointsDevice(d)}><span className="tree-ico">·</span>点表 ({pointCount})</div>
+                                  <div className="tree-row depth2 muted"><span className="tree-ico">·</span>协议 {d.protocol}</div>
+                                  <div className="tree-row depth2" onClick={() => setIoMapOpen(true)}><span className="tree-ico">·</span>IO 映射</div>
+                                  <div className="tree-row depth2" onClick={() => openEditDevice(d)}><span className="tree-ico">·</span>设备属性/诊断</div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                        <div className="tree-group" onClick={() => setCollapsedGroups((l) => (l.includes('plc') ? l.filter((x) => x !== 'plc') : [...l, 'plc']))}>
+                          <span className="tree-caret">{collapsedGroups.includes('plc') ? '▸' : '▾'}</span>
+                          <span>PLC 逻辑</span>
+                        </div>
+                        {!collapsedGroups.includes('plc') && (
+                          <>
+                            <div className="tree-group sub" onClick={() => setCollapsedGroups((l) => (l.includes('pou') ? l.filter((x) => x !== 'pou') : [...l, 'pou']))}>
+                              <span className="tree-caret">{collapsedGroups.includes('pou') ? '▸' : '▾'}</span><span>程序</span><span className="badge">{pous.length}</span>
+                            </div>
+                            {!collapsedGroups.includes('pou') && pous.map((p2) => (
+                              <div key={p2.id} className={`tree-row pou depth2 ${pou?.id === p2.id ? 'selected' : ''}`} onClick={() => selectPou(p2)}
+                                   onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setCtx({ x: e.clientX, y: e.clientY, kind: 'pou', id: p2.id }); }}>
+                                <span className="tree-ico">{p2.kind === 'PROGRAM' ? '▤' : p2.kind === 'INSTANCE_DB' ? '▥' : 'ƒ'}</span>
+                                <span className="name">{p2.name}</span>
+                              </div>
+                            ))}
+                            <div className="tree-group sub" onClick={() => setCollapsedGroups((l) => (l.includes('task') ? l.filter((x) => x !== 'task') : [...l, 'task']))}>
+                              <span className="tree-caret">{collapsedGroups.includes('task') ? '▸' : '▾'}</span><span>任务</span><span className="badge">{tasks.length}</span>
+                              <button className="mini" title="任务配置" onClick={(e) => { e.stopPropagation(); setTasksOpen(true); }}>＋</button>
+                            </div>
+                            {!collapsedGroups.includes('task') && tasks.map((t) => (
+                              <div key={t.id} className={`tree-row task depth2 ${selIec?.kind === 'task' && selIec.id === t.id ? 'selected' : ''}`}
+                                   onClick={() => { setSelIec({ kind: 'task', id: t.id }); setInspectorTab('properties'); }}>
+                                <span className="tree-ico">◷</span><span className="name">{t.name}</span>
+                              </div>
+                            ))}
+                            <div className="tree-group sub" onClick={() => setCollapsedGroups((l) => (l.includes('tag') ? l.filter((x) => x !== 'tag') : [...l, 'tag']))}>
+                              <span className="tree-caret">{collapsedGroups.includes('tag') ? '▸' : '▾'}</span><span>全局标签</span><span className="badge">{tags.length}</span>
+                              <button className="mini" title="全局标签" onClick={(e) => { e.stopPropagation(); setTagsOpen(true); }}>＋</button>
+                            </div>
+                            {!collapsedGroups.includes('tag') && tags.map((t) => (
+                              <div key={t.id} className={`tree-row tag depth2 ${selIec?.kind === 'tag' && selIec.id === t.id ? 'selected' : ''}`}
+                                   onClick={() => { setSelIec({ kind: 'tag', id: t.id }); setInspectorTab('properties'); }}>
+                                <span className="tree-ico">#</span><span className="name">{t.name}</span>
+                              </div>
+                            ))}
+                          </>
+                        )}
+                        <div className="tree-row depth1" onClick={() => setLibraryOpen(true)}><span className="tree-ico">▦</span>库管理器</div>
+                        <div className="tree-row depth1" onClick={() => setVersionsOpen(true)}><span className="tree-ico">◷</span>版本</div>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </div>
         </aside>
