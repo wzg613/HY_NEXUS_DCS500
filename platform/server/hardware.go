@@ -32,6 +32,9 @@ func (s *Store) ListModules(deviceID string) ([]DeviceModule, error) {
 }
 
 func (s *Store) CreateModule(m DeviceModule) (DeviceModule, error) {
+	if err := ValidateModuleParams(m.Type, m.Params); err != nil {
+		return m, err
+	}
 	if m.ID == "" {
 		m.ID = NewID("mod")
 	}
@@ -44,6 +47,9 @@ func (s *Store) CreateModule(m DeviceModule) (DeviceModule, error) {
 }
 
 func (s *Store) UpdateModule(m DeviceModule) (DeviceModule, error) {
+	if err := ValidateModuleParams(m.Type, m.Params); err != nil {
+		return m, err
+	}
 	_, err := s.db.Exec(`UPDATE device_modules SET slot=?,name=?,type=?,params_json=? WHERE id=?`,
 		m.Slot, m.Name, m.Type, m.Params, m.ID)
 	return m, err
@@ -99,4 +105,35 @@ func (a *API) deleteModule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+func (a *API) moduleTemplates(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, map[string]any{"templates": moduleTemplates})
+}
+
+type HardwareConfig struct {
+	Schema  string         `json:"schema"`
+	Project Project        `json:"project"`
+	Devices []Device       `json:"devices"`
+	Modules []DeviceModule `json:"modules"`
+	Points  []DevicePoint  `json:"points"`
+}
+
+func (a *API) hardwareConfig(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	p, err := a.store.GetProject(id)
+	if err != nil {
+		writeErr(w, 404, "E_NOT_FOUND", "project not found")
+		return
+	}
+	devices, _ := a.store.ListDevices(id)
+	modules := []DeviceModule{}
+	points := []DevicePoint{}
+	for _, d := range devices {
+		ml, _ := a.store.ListModules(d.ID)
+		modules = append(modules, ml...)
+		pl, _ := a.store.ListPoints(d.ID)
+		points = append(points, pl...)
+	}
+	writeJSON(w, 200, HardwareConfig{Schema: "nexus.dcs.hardware/1", Project: p, Devices: devices, Modules: modules, Points: points})
 }

@@ -81,6 +81,8 @@ export class PlatformApi {
   updateDevice(id: string, d: Partial<PlatformDevice>) {
     return this.req<PlatformDevice>(`/devices/${id}`, { method: 'PUT', body: JSON.stringify(d) });
   }
+  moduleTemplates() { return this.req<{ templates: Record<string, Record<string, string>> }>(`/module-templates`); }
+  hardwareConfig(projectId: string) { return this.req<any>(`/projects/${projectId}/hardware-config`); }
   listModules(deviceId: string) { return this.req<{ modules: DeviceModule[] }>(`/devices/${deviceId}/modules`); }
   createModule(deviceId: string, m: Partial<DeviceModule>) {
     return this.req<DeviceModule>(`/devices/${deviceId}/modules`, { method: 'POST', body: JSON.stringify(m) });

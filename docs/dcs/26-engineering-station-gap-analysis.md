@@ -425,3 +425,12 @@ login/workbench E2E PASS
 - 创建/更新点时校验模块属于该设备；
 - 导出/导入重映射模块 ID，点保持关联；
 - 单测覆盖“点→模块”往返。
+
+### 模块参数模板与硬件配置导出
+
+- 模块模板：CPU/DI16/DO16/AI8/AO8/COMM，定义允许参数与类型；
+- 创建/更新模块校验参数键与类型，未知参数拒绝；
+- `GET /module-templates` 返回模板；
+- `GET /projects/{id}/hardware-config` 导出 `nexus.dcs.hardware/1`：
+  设备/模块/点；
+- 硬件对话框显示模板提示并可下载硬件配置 JSON。

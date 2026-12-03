@@ -57,6 +57,8 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/projects/{id}/devices", a.createDevice)
 	mux.HandleFunc("PUT /api/v1/devices/{id}", a.updateDevice)
 	mux.HandleFunc("DELETE /api/v1/devices/{id}", a.deleteDevice)
+	mux.HandleFunc("GET /api/v1/module-templates", a.moduleTemplates)
+	mux.HandleFunc("GET /api/v1/projects/{id}/hardware-config", a.hardwareConfig)
 	mux.HandleFunc("GET /api/v1/devices/{id}/modules", a.listModules)
 	mux.HandleFunc("POST /api/v1/devices/{id}/modules", a.createModule)
 	mux.HandleFunc("PUT /api/v1/device-modules/{id}", a.updateModule)

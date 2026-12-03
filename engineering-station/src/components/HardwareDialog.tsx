@@ -6,9 +6,14 @@ const api = new PlatformApi();
 export default function HardwareDialog(props: { device: PlatformDevice; onClose: () => void }) {
   const [modules, setModules] = useState<DeviceModule[]>([]);
   const [error, setError] = useState('');
+  const [templates, setTemplates] = useState<Record<string, Record<string, string>>>({});
 
   async function load() { try { setModules((await api.listModules(props.device.id)).modules ?? []); } catch (e) { setError((e as Error).message); } }
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [props.device.id]);
+  useEffect(() => {
+    load();
+    api.moduleTemplates().then((r) => setTemplates(r.templates ?? {})).catch(() => undefined);
+    /* eslint-disable-next-line */
+  }, [props.device.id]);
 
   async function add() {
     const name = window.prompt('模块名称', 'DI16');
@@ -32,12 +37,32 @@ export default function HardwareDialog(props: { device: PlatformDevice; onClose:
     try { await api.deleteModule(m.id); await load(); } catch (e) { setError((e as Error).message); }
   }
 
+  async function exportConfig() {
+    try {
+      const data = await api.hardwareConfig(props.device.projectId);
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${props.device.projectId}-hardware.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch (e) { setError((e as Error).message); }
+  }
+
   return (
     <div className="modal-mask">
       <div className="modal" style={{ width: 520 }}>
         <div className="modal-title">机架 / 模块 · {props.device.name}</div>
         {error && <div className="error">{error}</div>}
-        <div className="pane-actions"><button className="btn primary" onClick={add}>+ 模块</button></div>
+        <div className="pane-actions">
+          <button className="btn primary" onClick={add}>+ 模块</button>
+          <button className="btn" onClick={exportConfig}>导出硬件配置</button>
+        </div>
+        {Object.keys(templates).length > 0 && (
+          <div className="muted" style={{ padding: '0 8px 6px', fontSize: 11 }}>
+            参数模板：{Object.entries(templates).map(([t, p]) => `${t}(${Object.keys(p).join('/')})`).join('  ')}
+          </div>
+        )}
         <table className="table">
           <thead><tr><th>插槽</th><th>名称</th><th>类型</th><th>参数</th><th /></tr></thead>
           <tbody>
