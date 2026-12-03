@@ -456,6 +456,12 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     } catch (e) { setError(`下载失败：${(e as Error).message}`); } finally { setBusy(false); }
   }
 
+  async function rollback() {
+    if (!project) return;
+    try { const r = await api.rollback(project.id); setMsg(`已回滚：active=${r.active}`); }
+    catch (e) { setError(`回滚失败：${(e as Error).message}`); }
+  }
+
   async function compareDownload() {
     if (!project) return;
     try { setPreview(await api.downloadPreview(project.id, pou?.name ?? '')); }
@@ -889,6 +895,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
           <button className="btn" onClick={download} disabled={!pkg}>下载 .nsc</button>
           <button className="btn primary" onClick={downloadToController} disabled={!pou || busy}>下载到控制器</button>
           <button className="btn" onClick={compareDownload} disabled={!pou || busy}>比较</button>
+          <button className="btn" onClick={rollback} disabled={!project || busy}>回滚</button>
         </div>
         <div className="cmd-group"><span className="cmd-label">管理</span>
           <button className="btn" onClick={() => setVersionsOpen(true)} disabled={!project}>版本</button>

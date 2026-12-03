@@ -68,6 +68,9 @@ export class PlatformApi {
     return this.req<{ ok: boolean; pou: string; inputs: number; outputs: number; package: string }>(
       `/projects/${projectId}/download`, { method: 'POST', body: JSON.stringify({ pouName }) });
   }
+  rollback(projectId: string) {
+    return this.req<{ active: number; previous: number }>(`/projects/${projectId}/rollback`, { method: 'POST', body: '{}' });
+  }
   downloadPreview(projectId: string, pouName: string) {
     return this.req<any>(`/projects/${projectId}/download?preview=1`, { method: 'POST', body: JSON.stringify({ pouName }) });
   }

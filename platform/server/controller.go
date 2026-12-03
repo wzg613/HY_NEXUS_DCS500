@@ -456,3 +456,22 @@ func (a *API) controllerTasksProxy(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(status)
 	_, _ = w.Write(rb)
 }
+
+func (a *API) rollbackProject(w http.ResponseWriter, r *http.Request) {
+	body, status, err := ctrlPost("/ctrl/program/rollback", []byte("{}"))
+	if err != nil {
+		writeErr(w, 502, "E_CTRL", err.Error())
+		return
+	}
+	if status != 200 {
+		a.store.LogEvent(r.PathValue("id"), "rollback", "error", "rollback failed: "+string(body))
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write(body)
+		return
+	}
+	a.store.LogEvent(r.PathValue("id"), "rollback", "info", "rollback ok")
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(body)
+}

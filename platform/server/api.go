@@ -65,6 +65,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("/api/v1/ctrl/tasks", a.controllerTasksProxy)
 	mux.HandleFunc("/api/v1/ctrl/tasks/", a.controllerTasksProxy)
 	mux.HandleFunc("POST /api/v1/projects/{id}/tasks/{taskId}/download", a.downloadTask)
+	mux.HandleFunc("POST /api/v1/projects/{id}/rollback", a.rollbackProject)
 	mux.HandleFunc("GET /api/v1/devices/{id}/modules", a.listModules)
 	mux.HandleFunc("POST /api/v1/devices/{id}/modules", a.createModule)
 	mux.HandleFunc("PUT /api/v1/device-modules/{id}", a.updateModule)
