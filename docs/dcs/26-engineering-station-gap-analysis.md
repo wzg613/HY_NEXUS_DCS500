@@ -510,3 +510,14 @@ login/workbench E2E PASS
   - 内部变量 count/Start 可写；
 - 实测强制 `count=5`、取消强制成功；
 - 修正变量表 index 按 scope 编号（输入/输出/局部分别从 0）。
+
+### 平台环境持久化与强制保持
+
+- 平台新增 `run-platform.sh`：启动时加载同目录 `.env`；
+- `.env.example` 提供 `NEXUS_NSC_VAR_META=1` 等模板，`.env` 不入库；
+- 控制器持久化：
+  - `vars.txt` 保存活动程序变量元数据；
+  - `forces.txt` 保存强制变量/值；
+  - 启动/激活时恢复元数据与强制；
+- 实测控制器重启后 `count=7` 仍为 forced；
+- C++ 新增 Ctrl24 覆盖 Store 重启恢复。

@@ -64,6 +64,10 @@ class ProgramStore {
   bool RestoreBindings();
   bool PersistMasks() const;
   bool RestoreMasks();
+  bool PersistForces() const;
+  bool RestoreForces();
+  bool PersistVars() const;
+  bool RestoreVars();
 
   // 运行期点位绑定：输入/输出下标 -> 控制器点名称（DI0..DO15/AI0..AO7）。
   bool SetBindings(std::uint32_t id, const std::vector<std::string>& inputs,
@@ -92,6 +96,8 @@ class ProgramStore {
   bool Persist(std::string* error);
   bool Restore(std::string* error);
   std::string StatePath() const;
+  std::string ForcePath() const;
+  std::string VarsPath() const;
 
   std::array<Slot, kSlots> slots_{};
   std::atomic<Program*> current_{nullptr};

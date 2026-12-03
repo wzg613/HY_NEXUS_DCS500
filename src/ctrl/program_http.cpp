@@ -170,12 +170,14 @@ HttpReply ProgramHttpServer::Handle(const std::string& method, const std::string
     if (!JsonString(body, "name", &name)) { r.status = 400; r.body = JsonError("E_VAR", "name required"); return r; }
     if (JsonBool(body, "clear", &clear) && clear) {
       const bool ok = p->ClearForce(name);
+      if (ok) store_->PersistForces();
       r.status = ok ? 200 : 404; r.body = ok ? "{\"ok\":true}" : JsonError("E_VAR", "variable not found");
       return r;
     }
     if (!JsonNumber(body, "value", &value)) { r.status = 400; r.body = JsonError("E_VAR", "value required"); return r; }
     JsonBool(body, "force", &force);
     const bool ok = p->WriteVar(name, value, force);
+    if (ok) store_->PersistForces();
     r.status = ok ? 200 : 404;
     r.body = ok ? "{\"ok\":true}" : JsonError("E_VAR", "variable not writable");
     return r;

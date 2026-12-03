@@ -350,5 +350,13 @@ bool Program::ClearForce(const std::string& name) noexcept {
   return false;
 }
 
+std::vector<std::pair<std::string, double>> Program::ForcedVars() const {
+  std::vector<std::pair<std::string, double>> out;
+  for (std::size_t i = 0; i < vars_.size() && i < forced_.size(); ++i) {
+    if (forced_[i]) out.emplace_back(vars_[i].name, forceValues_[i]);
+  }
+  return out;
+}
+
 }  // namespace ctrl
 }  // namespace nexus

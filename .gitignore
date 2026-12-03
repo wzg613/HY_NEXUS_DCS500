@@ -157,3 +157,6 @@ platform/compiler/.bin/
 platform/server/.bin/
 platform/server/.data/
 platform/**/.gotmp/
+
+# 平台服务本地环境（含现场地址，不入库）
+platform/server/.env

@@ -66,6 +66,78 @@ bool ProgramStore::InitAt(const std::string& dir, std::string* error) {
     initialised_ = false;
     return false;
   }
+  RestoreVars();
+  RestoreForces();
+  return true;
+}
+
+std::string ProgramStore::VarsPath() const { return dir_ + "/vars.txt"; }
+
+bool ProgramStore::PersistVars() const {
+  if (!persistent_) return true;
+  const std::string tmp = VarsPath() + ".tmp";
+  FILE* f = std::fopen(tmp.c_str(), "wb");
+  if (f == nullptr) return false;
+  Program* p = Current();
+  if (p != nullptr) {
+    for (const auto& v : p->Vars()) {
+      std::fprintf(f, "%s %d %d %d\n", v.name.c_str(), static_cast<int>(v.type),
+                   static_cast<int>(v.scope), static_cast<int>(v.index));
+    }
+  }
+  std::fclose(f);
+  return std::rename(tmp.c_str(), VarsPath().c_str()) == 0;
+}
+
+bool ProgramStore::RestoreVars() {
+  if (!persistent_) return true;
+  FILE* f = std::fopen(VarsPath().c_str(), "rb");
+  if (f == nullptr) return errno == ENOENT;
+  Program* p = Current();
+  std::vector<VarInfo> vars;
+  char name[256];
+  int type = 3, scope = 2, index = 0;
+  while (std::fscanf(f, "%255s %d %d %d", name, &type, &scope, &index) == 4) {
+    VarInfo v;
+    v.name = name;
+    v.type = static_cast<std::uint8_t>(type);
+    v.scope = static_cast<std::uint8_t>(scope);
+    v.index = static_cast<std::uint16_t>(index);
+    vars.push_back(v);
+  }
+  std::fclose(f);
+  if (p != nullptr) p->SetVarMeta(vars);
+  return true;
+}
+
+std::string ProgramStore::ForcePath() const { return dir_ + "/forces.txt"; }
+
+bool ProgramStore::PersistForces() const {
+  if (!persistent_) return true;
+  const std::string tmp = ForcePath() + ".tmp";
+  FILE* f = std::fopen(tmp.c_str(), "wb");
+  if (f == nullptr) return false;
+  Program* p = Current();
+  if (p != nullptr) {
+    for (const auto& fv : p->ForcedVars()) {
+      std::fprintf(f, "%s\t%.17g\n", fv.first.c_str(), fv.second);
+    }
+  }
+  std::fclose(f);
+  return std::rename(tmp.c_str(), ForcePath().c_str()) == 0;
+}
+
+bool ProgramStore::RestoreForces() {
+  if (!persistent_) return true;
+  FILE* f = std::fopen(ForcePath().c_str(), "rb");
+  if (f == nullptr) return errno == ENOENT;
+  char name[256];
+  double value = 0.0;
+  while (std::fscanf(f, "%255s %lf", name, &value) == 2) {
+    Program* p = Current();
+    if (p != nullptr) p->WriteVar(name, value, true);
+  }
+  std::fclose(f);
   return true;
 }
 
@@ -290,6 +362,8 @@ bool ProgramStore::Activate(std::uint32_t id, std::string* error) {
   currentId_.store(id, std::memory_order_release);
   previousId_.store(previousIdx_ >= 0 ? slots_[static_cast<std::size_t>(previousIdx_)].id : 0,
                     std::memory_order_release);
+  PersistVars();
+  RestoreForces();
   return Persist(error);
 }
 

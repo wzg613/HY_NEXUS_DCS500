@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace nexus {
@@ -132,6 +133,7 @@ class Program {
   bool VarValue(const std::string& name, double* value, bool* forced) const noexcept;
   bool WriteVar(const std::string& name, double value, bool force) noexcept;
   bool ClearForce(const std::string& name) noexcept;
+  std::vector<std::pair<std::string, double>> ForcedVars() const;
   bool LocalRetained(std::size_t i) const noexcept {
     if (retainMask_.empty()) return true;
     if (i / 8 >= retainMask_.size()) return false;
