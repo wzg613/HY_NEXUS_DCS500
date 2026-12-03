@@ -139,12 +139,12 @@ func TestFBRetainMask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v := binary.LittleEndian.Uint16(pkg[4:6]); v != 2 {
+	if v := binary.LittleEndian.Uint16(pkg[4:6]); v != 3 {
 		t.Fatalf("version=%d", v)
 	}
 	locals := uint32(binary.LittleEndian.Uint16(pkg[6:8]))
 	n := binary.LittleEndian.Uint32(pkg[16:20])
-	mask := pkg[nscHeaderSize+int(n)*16:]
+	mask := pkg[nscHeaderSize+int(n)*16 : nscHeaderSize+int(n)*16+int((locals+7)/8)]
 	found := false
 	for _, b := range mask {
 		if b != 0 {

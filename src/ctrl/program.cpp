@@ -120,6 +120,11 @@ bool Program::Exec(const IoEntry* in, std::size_t inCount, IoEntry* out,
     const Instr& ins = code_[pc];
     switch (ins.op) {
       case Op::Halt: {
+        for (std::size_t i = 0; i < vars_.size() && i < forced_.size(); ++i) {
+          if (forced_[i] && vars_[i].scope == 2 && vars_[i].index < localCount_) {
+            locals_[vars_[i].index] = forceValues_[i];
+          }
+        }
         if (outputCount_ > outCapacity) {
           Faulted(Fault::OutputOverflow);
           return false;
@@ -308,6 +313,41 @@ bool Program::ScanThunk(const IoEntry* in, std::size_t inCount, IoEntry* out,
   auto* program = static_cast<Program*>(user);
   if (program == nullptr) return false;
   return program->Exec(in, inCount, out, program->OutputCount(), outCount);
+}
+
+bool Program::VarValue(const std::string& name, double* value, bool* forced) const noexcept {
+  for (std::size_t i = 0; i < vars_.size(); ++i) {
+    if (vars_[i].name != name) continue;
+    if (vars_[i].scope != 2 || vars_[i].index >= localCount_) return false;
+    if (value != nullptr) *value = locals_[vars_[i].index];
+    if (forced != nullptr) *forced = i < forced_.size() ? forced_[i] : false;
+    return true;
+  }
+  return false;
+}
+
+bool Program::WriteVar(const std::string& name, double value, bool force) noexcept {
+  for (std::size_t i = 0; i < vars_.size(); ++i) {
+    if (vars_[i].name != name) continue;
+    if (vars_[i].scope != 2 || vars_[i].index >= localCount_) return false;
+    locals_[vars_[i].index] = value;
+    if (i < forced_.size()) {
+      forced_[i] = force;
+      forceValues_[i] = value;
+    }
+    return true;
+  }
+  return false;
+}
+
+bool Program::ClearForce(const std::string& name) noexcept {
+  for (std::size_t i = 0; i < vars_.size(); ++i) {
+    if (vars_[i].name == name && i < forced_.size()) {
+      forced_[i] = false;
+      return true;
+    }
+  }
+  return false;
 }
 
 }  // namespace ctrl

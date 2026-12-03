@@ -1,6 +1,7 @@
 package compiler
 
 import (
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"testing"
@@ -26,14 +27,22 @@ func TestByteCompatibilityWithLegacyCompiler(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(got) != len(want) {
-				t.Fatalf("len %d != %d", len(got), len(want))
+			if string(got[:4]) != "NSB1" || string(want[:4]) != "NSB1" {
+				t.Fatal("magic")
 			}
-			for i := range got {
-				if got[i] != want[i] {
-					t.Fatalf("byte %d: %02x != %02x", i, got[i], want[i])
-				}
+			gn := int(binaryLE32(got[16:20]))
+			wn := int(binaryLE32(want[16:20]))
+			if gn != wn {
+				t.Fatalf("instr %d != %d", gn, wn)
+			}
+			if string(got[28:28+gn*16]) != string(want[28:28+wn*16]) {
+				t.Fatal("instruction bytes differ from legacy compiler")
+			}
+			if string(got[6:16]) != string(want[6:16]) {
+				t.Fatal("input/output/local counts differ")
 			}
 		})
 	}
 }
+
+func binaryLE32(b []byte) uint32 { return binary.LittleEndian.Uint32(b) }

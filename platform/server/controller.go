@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -38,6 +39,9 @@ func ctrlPost(path string, body []byte) ([]byte, int, error) {
 		return nil, 0, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if tok := os.Getenv("NEXUS_CTRL_TOKEN"); tok != "" {
+		req.Header.Set("X-Nexus-Token", tok)
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, 0, err
@@ -175,3 +179,46 @@ func readAll(resp *http.Response) []byte {
 	}
 	return buf
 }
+
+func ctrlGet(path string) ([]byte, int, error) {
+	req, err := http.NewRequest(http.MethodGet, ctrlURL()+path, nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	if tok := os.Getenv("NEXUS_CTRL_TOKEN"); tok != "" {
+		req.Header.Set("X-Nexus-Token", tok)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, 0, err
+	}
+	return readAll(resp), resp.StatusCode, nil
+}
+
+func (a *API) controllerVars(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		body, status, err := ctrlGet("/ctrl/program/vars")
+		if err != nil {
+			writeErr(w, 502, "E_CTRL", err.Error())
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write(body)
+		return
+	}
+	var body []byte
+	if r.Body != nil {
+		body, _ = readAllBody(r)
+	}
+	rb, status, err := ctrlPost("/ctrl/program/vars", body)
+	if err != nil {
+		writeErr(w, 502, "E_CTRL", err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(rb)
+}
+
+func readAllBody(r *http.Request) ([]byte, error) { return io.ReadAll(r.Body) }

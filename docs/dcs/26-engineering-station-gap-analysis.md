@@ -482,3 +482,18 @@ login/workbench E2E PASS
 - `GET /projects/{id}/events`；
 - 运行诊断对话框显示事件缓冲（时间/类型/级别/消息）；
 - 单测覆盖事件写入/读取。
+
+### NSC v3 变量元数据与控制器 vars API
+
+- NSC v3：payload 追加变量表（名称/类型/scope/index），保留 v1/v2 解析；
+- 编译器默认仍发 v1/v2，`NEXUS_NSC_VAR_META=1` 时发 v3；
+- 控制器解析 v3，Program 保存变量元数据；
+- `GET /ctrl/program/vars`：活动程序变量、值、可写、强制状态；
+- `POST /ctrl/program/vars`：按名写值/强制/取消强制；
+- 强制值在每次扫描 Halt 前覆盖局部变量；
+- 平台代理 `/api/v1/ctrl/vars`，监视表内部变量可写/强制；
+- C++ 单测 Ctrl23、Go/平台代理实测通过。
+
+注意：实验室控制器仍为旧二进制，使用 v3 变量功能前需：
+1. 部署新 `nexus-ctrl-prog`；
+2. 平台服务设置 `NEXUS_NSC_VAR_META=1` 后重新下载。

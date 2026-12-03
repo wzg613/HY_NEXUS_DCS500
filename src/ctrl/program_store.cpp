@@ -233,6 +233,17 @@ bool ProgramStore::Load(const std::uint8_t* data, std::size_t size, std::uint32_
                                parsed.outputCount, parsed.localCount, error)) {
     return false;
   }
+  std::vector<VarInfo> meta;
+  meta.reserve(parsed.vars.size());
+  for (const auto& v : parsed.vars) {
+    VarInfo m;
+    m.name = v.name;
+    m.type = static_cast<std::uint8_t>(v.type);
+    m.scope = v.input ? 0 : (v.local ? 2 : 1);
+    m.index = static_cast<std::uint16_t>(v.index);
+    meta.push_back(m);
+  }
+  program->SetVarMeta(meta);
   Slot& s = slots_[static_cast<std::size_t>(idx)];
   s.program = std::move(program);
   s.id = nextId_++;

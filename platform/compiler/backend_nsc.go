@@ -5,13 +5,14 @@ import (
 	"errors"
 	"hash/crc32"
 	"math"
+	"os"
 )
 
 // NSC 包格式（与 src/ctrl/stc/program_package.cpp 一致）：
 // magic "NSB1" | version u16 | localCount u16 | inputCount u32 |
 // outputCount u32 | instrCount u32 | payloadBytes u32 | code[instr] | crc32 u32
 const nscHeaderSize = 28
-const nscVersion = 1
+const nscVersion = 3
 
 type vmInstr struct {
 	op  byte
@@ -157,24 +158,44 @@ func encodeNSC(pou *Pou, ir *IR) ([]byte, error) {
 	code = append(prologue, code...)
 	totalLocals := local
 	mask := make([]byte, (totalLocals+7)/8)
-	hasMask := false
 	for _, v := range ir.Vars {
 		if v.Retain && v.Scope != ScopeInput && v.Scope != ScopeOutput {
 			mask[idx[v.Name]/8] |= 1 << (idx[v.Name] % 8)
-			hasMask = true
 		}
 	}
 	if hasInit {
 		mask[retFlag/8] |= 1 << (retFlag % 8)
-		hasMask = true
 	}
+	metaEnabled := os.Getenv("NEXUS_NSC_VAR_META") == "1"
+	if !metaEnabled {
+		any := false
+		for _, b := range mask {
+			if b != 0 {
+				any = true
+				break
+			}
+		}
+		if !any {
+			mask = nil
+		}
+	}
+	var meta []byte
 	version := uint16(1)
-	if hasMask {
-		version = 2
+	if metaEnabled {
+		meta = encodeVarMeta(ir.Vars)
+		version = 3
+		if len(mask) < (totalMaskBytes(local)) {
+			mask = append(mask, make([]byte, totalMaskBytes(local)-len(mask))...)
+		}
 	} else {
-		mask = nil
+		meta = nil
+		if len(mask) == 0 {
+			version = 1
+		} else {
+			version = 2
+		}
 	}
-	payload := len(code)*16 + len(mask)
+	payload := len(code)*16 + len(mask) + len(meta)
 	outBytes := make([]byte, nscHeaderSize+payload)
 	copy(outBytes[0:4], []byte("NSB1"))
 	binary.LittleEndian.PutUint16(outBytes[4:6], version)
@@ -192,6 +213,7 @@ func encodeNSC(pou *Pou, ir *IR) ([]byte, error) {
 		off += 16
 	}
 	copy(outBytes[nscHeaderSize+len(code)*16:], mask)
+	copy(outBytes[nscHeaderSize+len(code)*16+len(mask):], meta)
 	crc := crc32.ChecksumIEEE(outBytes[nscHeaderSize:])
 	binary.LittleEndian.PutUint32(outBytes[24:28], crc)
 	return outBytes, nil
@@ -210,3 +232,38 @@ func parseConst(s string) (float64, error) {
 	}
 	return v, nil
 }
+
+func encodeVarMeta(vars []VarDecl) []byte {
+	out := make([]byte, 2, 64)
+	out[0] = byte(len(vars) & 0xFF)
+	out[1] = byte(len(vars) >> 8)
+	for i, v := range vars {
+		name := []byte(v.Name)
+		if len(name) > 255 {
+			name = name[:255]
+		}
+		scope := byte(2)
+		switch v.Scope {
+		case ScopeInput:
+			scope = 0
+		case ScopeOutput:
+			scope = 1
+		}
+		typ := byte(3)
+		switch normType(v.Type) {
+		case "BOOL":
+			typ = 0
+		case "INT", "UINT", "SINT", "WORD":
+			typ = 1
+		case "DINT", "UDINT", "DWORD":
+			typ = 2
+		}
+		rec := []byte{byte(len(name))}
+		rec = append(rec, name...)
+		rec = append(rec, typ, scope, byte(i&0xFF), byte((i>>8)&0xFF))
+		out = append(out, rec...)
+	}
+	return out
+}
+
+func totalMaskBytes(local uint32) int { return int((local + 7) / 8) }

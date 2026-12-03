@@ -23,8 +23,11 @@ func TestEncodeNSC(t *testing.T) {
 	out := binary.LittleEndian.Uint32(b[12:16])
 	n := binary.LittleEndian.Uint32(b[16:20])
 	payload := binary.LittleEndian.Uint32(b[20:24])
-	if in != 1 || out != 1 || n == 0 || int(payload) != int(n)*16 {
+	if in != 1 || out != 1 || n == 0 || int(payload) <= int(n)*16 {
 		t.Fatalf("header in=%d out=%d n=%d payload=%d", in, out, n, payload)
+	}
+	if v := binary.LittleEndian.Uint16(b[4:6]); v != 3 {
+		t.Fatalf("version=%d", v)
 	}
 	if crc32.ChecksumIEEE(b[nscHeaderSize:]) != binary.LittleEndian.Uint32(b[24:28]) {
 		t.Fatal("crc")

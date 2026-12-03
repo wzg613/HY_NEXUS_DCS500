@@ -77,6 +77,15 @@ struct Instr {
 
 static_assert(sizeof(Instr) == 16, "Instr 必须是 16 B（指令区定长、可整块拷贝）");
 
+struct VarInfo {
+  std::string name;
+  std::uint8_t type = 3;   // 0 bool,1 int,2 dint,3 real
+  std::uint8_t scope = 2;  // 0 input,1 output,2 local
+  std::uint16_t index = 0;
+  bool forced = false;
+  double forceValue = 0.0;
+};
+
 class Program {
  public:
   static constexpr std::size_t kStackCapacity = 32;
@@ -118,6 +127,11 @@ class Program {
   double Local(std::size_t i) const noexcept { return i < localCount_ ? locals_[i] : 0.0; }
   void SetLocal(std::size_t i, double v) noexcept { if (i < localCount_) locals_[i] = v; }
   void SetRetainMask(const std::vector<std::uint8_t>& mask) { retainMask_ = mask; }
+  void SetVarMeta(const std::vector<VarInfo>& vars) { vars_ = vars; forced_.assign(vars_.size(), false); forceValues_.assign(vars_.size(), 0.0); }
+  const std::vector<VarInfo>& Vars() const noexcept { return vars_; }
+  bool VarValue(const std::string& name, double* value, bool* forced) const noexcept;
+  bool WriteVar(const std::string& name, double value, bool force) noexcept;
+  bool ClearForce(const std::string& name) noexcept;
   bool LocalRetained(std::size_t i) const noexcept {
     if (retainMask_.empty()) return true;
     if (i / 8 >= retainMask_.size()) return false;
@@ -137,6 +151,9 @@ class Program {
   std::size_t localCount_ = 0;
   double locals_[kLocalCapacity] = {0.0};
   std::vector<std::uint8_t> retainMask_;
+  std::vector<VarInfo> vars_;
+  std::vector<bool> forced_;
+  std::vector<double> forceValues_;
   std::uint64_t maxSteps_ = 4096;
   std::uint64_t executions_ = 0;
   std::uint64_t faultCount_ = 0;

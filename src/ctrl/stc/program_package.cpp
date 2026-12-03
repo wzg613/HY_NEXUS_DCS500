@@ -46,9 +46,31 @@ bool SerializeProgram(const StProgram& program, std::vector<std::uint8_t>* out,
     if (error != nullptr) *error = "E_PACKAGE: program exceeds limits";
     return false;
   }
-  const std::size_t maskBytes = program.retainMask.empty() ? 0 : (program.localCount + 7) / 8;
-  const std::uint16_t version = maskBytes > 0 ? 2 : kPackageVersion;
-  const std::size_t payload = program.code.size() * sizeof(Instr) + maskBytes;
+  std::vector<std::uint8_t> varTable;
+  if (!program.vars.empty()) {
+    varTable.push_back(static_cast<std::uint8_t>(program.vars.size() & 0xFF));
+    varTable.push_back(static_cast<std::uint8_t>((program.vars.size() >> 8) & 0xFF));
+    for (const auto& v : program.vars) {
+      const std::string name = v.name;
+      varTable.push_back(static_cast<std::uint8_t>(name.size() > 255 ? 255 : name.size()));
+      varTable.insert(varTable.end(), name.begin(), name.begin() + (name.size() > 255 ? 255 : name.size()));
+      varTable.push_back(static_cast<std::uint8_t>(v.type));
+      varTable.push_back(v.input ? 0 : (v.local ? 2 : 1));
+      varTable.push_back(static_cast<std::uint8_t>(v.index & 0xFF));
+      varTable.push_back(static_cast<std::uint8_t>((v.index >> 8) & 0xFF));
+    }
+  }
+  const std::size_t retainBytes = program.retainMask.empty() ? 0 : (program.localCount + 7) / 8;
+  const std::size_t maskBytes = varTable.empty() ? retainBytes : (program.localCount + 7) / 8;
+  const std::uint16_t version = varTable.empty() ? (retainBytes > 0 ? 2 : kPackageVersion) : 3;
+  std::vector<std::uint8_t> zeroMask;
+  const std::vector<std::uint8_t>* maskData = &program.retainMask;
+  if (maskBytes > program.retainMask.size()) {
+    zeroMask.assign(maskBytes, 0);
+    for (std::size_t i = 0; i < program.retainMask.size(); ++i) zeroMask[i] = program.retainMask[i];
+    maskData = &zeroMask;
+  }
+  const std::size_t payload = program.code.size() * sizeof(Instr) + maskBytes + varTable.size();
   out->assign(kPackageHeaderSize + payload, 0);
   std::memcpy(out->data(), "NSB1", 4);
   Put16(out->data() + 4, version);
@@ -60,7 +82,11 @@ bool SerializeProgram(const StProgram& program, std::vector<std::uint8_t>* out,
   std::memcpy(out->data() + kPackageHeaderSize, program.code.data(), program.code.size() * sizeof(Instr));
   if (maskBytes > 0) {
     std::memcpy(out->data() + kPackageHeaderSize + program.code.size() * sizeof(Instr),
-                program.retainMask.data(), maskBytes);
+                maskData->data(), maskBytes);
+  }
+  if (!varTable.empty()) {
+    std::memcpy(out->data() + kPackageHeaderSize + program.code.size() * sizeof(Instr) + maskBytes,
+                varTable.data(), varTable.size());
   }
   Put32(out->data() + 24, Crc32(out->data() + kPackageHeaderSize, payload));
   return true;
@@ -79,7 +105,7 @@ bool ParseProgramPackage(const std::uint8_t* data, std::size_t size, StProgram* 
     return false;
   }
   const std::uint16_t version = Get16(data + 4);
-  if (version != 1 && version != 2) {
+  if (version != 1 && version != 2 && version != 3) {
     if (error != nullptr) *error = "E_PACKAGE: unsupported version";
     return false;
   }
@@ -96,8 +122,8 @@ bool ParseProgramPackage(const std::uint8_t* data, std::size_t size, StProgram* 
     if (error != nullptr) *error = "E_PACKAGE: count out of range";
     return false;
   }
-  const std::size_t maskBytes = version == 2 ? (localCount + 7) / 8 : 0;
-  if (payloadBytes != instrCount * sizeof(Instr) + maskBytes) {
+  const std::size_t maskBytes = version >= 2 ? (localCount + 7) / 8 : 0;
+  if (payloadBytes < instrCount * sizeof(Instr) + maskBytes) {
     if (error != nullptr) *error = "E_PACKAGE: payload size mismatch";
     return false;
   }
@@ -113,7 +139,26 @@ bool ParseProgramPackage(const std::uint8_t* data, std::size_t size, StProgram* 
   out->code.resize(instrCount);
   std::memcpy(out->code.data(), payload, instrCount * sizeof(Instr));
   if (maskBytes > 0) {
-    out->retainMask.assign(payload + instrCount * sizeof(Instr), payload + payloadBytes);
+    out->retainMask.assign(payload + instrCount * sizeof(Instr), payload + instrCount * sizeof(Instr) + maskBytes);
+  }
+  if (version == 3) {
+    const std::uint8_t* vp = payload + instrCount * sizeof(Instr) + maskBytes;
+    const std::uint8_t* vend = payload + payloadBytes;
+    if (vp + 2 > vend) { if (error != nullptr) *error = "E_PACKAGE: truncated vars"; return false; }
+    const std::uint16_t n = Get16(vp); vp += 2;
+    for (std::uint16_t i = 0; i < n; ++i) {
+      if (vp >= vend) { if (error != nullptr) *error = "E_PACKAGE: truncated var"; return false; }
+      const std::uint8_t nlen = *vp++;
+      if (vp + nlen + 4 > vend) { if (error != nullptr) *error = "E_PACKAGE: truncated var"; return false; }
+      StVar v;
+      v.name.assign(reinterpret_cast<const char*>(vp), nlen); vp += nlen;
+      v.type = static_cast<VarType>(*vp++);
+      const std::uint8_t scope = *vp++;
+      v.input = scope == 0; v.local = scope == 2;
+      v.index = Get16(vp); vp += 2;
+      out->vars.push_back(v);
+    }
+    if (vp != vend) { if (error != nullptr) *error = "E_PACKAGE: trailing vars"; return false; }
   }
   out->inputCount = inputCount;
   out->outputCount = outputCount;

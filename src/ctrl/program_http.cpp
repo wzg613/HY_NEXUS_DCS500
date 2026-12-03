@@ -60,6 +60,45 @@ bool ParseStringArray(const std::string& body, const std::string& key,
   return true;
 }
 
+
+bool JsonString(const std::string& body, const std::string& key, std::string* out) {
+  const std::string pat = "\"" + key + "\"";
+  std::size_t p = body.find(pat);
+  if (p == std::string::npos) return false;
+  p = body.find(':', p + pat.size());
+  if (p == std::string::npos) return false;
+  ++p;
+  while (p < body.size() && (body[p] == ' ' || body[p] == '\t')) ++p;
+  if (p >= body.size() || body[p] != '"') return false;
+  const std::size_t end = body.find('"', p + 1);
+  if (end == std::string::npos) return false;
+  *out = body.substr(p + 1, end - p - 1);
+  return true;
+}
+
+bool JsonNumber(const std::string& body, const std::string& key, double* out) {
+  const std::string pat = "\"" + key + "\"";
+  std::size_t p = body.find(pat);
+  if (p == std::string::npos) return false;
+  p = body.find(':', p + pat.size());
+  if (p == std::string::npos) return false;
+  *out = std::strtod(body.c_str() + p + 1, nullptr);
+  return true;
+}
+
+bool JsonBool(const std::string& body, const std::string& key, bool* out) {
+  const std::string pat = "\"" + key + "\"";
+  std::size_t p = body.find(pat);
+  if (p == std::string::npos) return false;
+  p = body.find(':', p + pat.size());
+  if (p == std::string::npos) return false;
+  const std::size_t t = body.find("true", p);
+  const std::size_t f = body.find("false", p);
+  if (t != std::string::npos && (f == std::string::npos || t < f)) { *out = true; return true; }
+  if (f != std::string::npos) { *out = false; return true; }
+  return false;
+}
+
 std::string StateJson(const ProgramStore& store) {
   std::ostringstream os;
   os << "{\"active\":" << store.CurrentId() << ",\"previous\":" << store.PreviousId()
@@ -96,6 +135,49 @@ HttpReply ProgramHttpServer::Handle(const std::string& method, const std::string
   if (method == "GET" && path == "/ctrl/program/state") {
     r.status = 200;
     r.body = StateJson(*store_);
+    return r;
+  }
+
+
+  if (method == "GET" && path == "/ctrl/program/vars") {
+    Program* p = store_->Current();
+    std::ostringstream os;
+    os << "{\"active\":" << store_->CurrentId() << ",\"vars\":[";
+    if (p != nullptr) {
+      bool first = true;
+      for (const auto& v : p->Vars()) {
+        if (!first) os << ',';
+        first = false;
+        double value = 0.0; bool forced = false;
+        const bool local = p->VarValue(v.name, &value, &forced);
+        os << "{\"name\":\"" << v.name << "\",\"type\":" << static_cast<int>(v.type)
+           << ",\"scope\":" << static_cast<int>(v.scope) << ",\"index\":" << v.index
+           << ",\"value\":" << (local ? value : 0.0)
+           << ",\"writable\":" << (local ? "true" : "false")
+           << ",\"forced\":" << (forced ? "true" : "false") << '}';
+      }
+    }
+    os << "]}";
+    r.status = 200; r.body = os.str(); return r;
+  }
+
+  if (method == "POST" && path == "/ctrl/program/vars") {
+    Program* p = store_->Current();
+    if (p == nullptr) { r.status = 409; r.body = JsonError("E_PROGRAM", "no active program"); return r; }
+    std::string name;
+    double value = 0.0;
+    bool force = false, clear = false;
+    if (!JsonString(body, "name", &name)) { r.status = 400; r.body = JsonError("E_VAR", "name required"); return r; }
+    if (JsonBool(body, "clear", &clear) && clear) {
+      const bool ok = p->ClearForce(name);
+      r.status = ok ? 200 : 404; r.body = ok ? "{\"ok\":true}" : JsonError("E_VAR", "variable not found");
+      return r;
+    }
+    if (!JsonNumber(body, "value", &value)) { r.status = 400; r.body = JsonError("E_VAR", "value required"); return r; }
+    JsonBool(body, "force", &force);
+    const bool ok = p->WriteVar(name, value, force);
+    r.status = ok ? 200 : 404;
+    r.body = ok ? "{\"ok\":true}" : JsonError("E_VAR", "variable not writable");
     return r;
   }
 
