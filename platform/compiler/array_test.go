@@ -34,26 +34,29 @@ END_PROGRAM
 	}
 }
 
-func TestArrayDynamicIndexRejected(t *testing.T) {
+func TestArrayDynamicIndex(t *testing.T) {
 	src := `PROGRAM Main
 VAR
-  a : ARRAY[0..3] OF REAL;
+  a : ARRAY[0..2] OF REAL;
   i : INT;
+  x : REAL;
 END_VAR
-a[i] := 1.0;
+i := 1;
+a[i] := 2.0;
+x := a[i];
 END_PROGRAM
 `
-	_, ds := CompileProjectWithModel([]Source{{Body: src}}, nil, nil)
-	if !ds.HasErrors() {
-		t.Fatal("expected error")
+	r := Compile(src)
+	if r.Diagnostics.HasErrors() {
+		t.Fatalf("%v", r.Diagnostics)
 	}
-	found := false
-	for _, d := range ds {
-		if d.Code == "E_ARRAY_INDEX" {
-			found = true
+	branches := 0
+	for _, in := range r.IR.Instrs {
+		if in.Op == OpCmp && in.Name == "=" {
+			branches++
 		}
 	}
-	if !found {
-		t.Fatalf("%v", ds)
+	if branches == 0 {
+		t.Fatalf("no select-chain branches: %+v", r.IR.Instrs)
 	}
 }

@@ -1,12 +1,16 @@
 package compiler
 
-import "strconv"
+import (
+	"fmt"
+	"strconv"
+)
 
 type lowerer struct {
 	diag   Diagnostics
 	vars   map[string]VarDecl
 	arrays map[string]arrayInfo
 	ir     *IR
+	tmpSeq int
 }
 
 func lower(pou *Pou, diags Diagnostics) (*IR, Diagnostics) {
@@ -53,6 +57,10 @@ func (l *lowerer) stmt(s Stmt) {
 	case *Assign:
 		target := x.Target
 		if x.Index != nil {
+			if _, cok := constInt(x.Index); !cok {
+				l.storeDynamic(x.Target, x.Index, x.Value)
+				return
+			}
 			target = l.resolveIndex(x.Target, x.Index)
 		} else if _, ok := l.vars[x.Target]; !ok {
 			l.diag = append(l.diag, Diagnostic{Severity: Error, Code: "E_UNDECLARED", Message: "undeclared variable " + x.Target})
@@ -93,6 +101,10 @@ func (l *lowerer) expr(e Expr) {
 		}
 		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpLoad, Name: x.Name})
 	case *Index:
+		if _, cok := constInt(x.Index); !cok {
+			l.loadDynamic(x.Name, x.Index)
+			return
+		}
 		name := l.resolveIndex(x.Name, x.Index)
 		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpLoad, Name: name})
 	case *Unary:
@@ -143,4 +155,74 @@ func (l *lowerer) resolveIndex(name string, idx Expr) string {
 		return name
 	}
 	return arrayVarName(name, i)
+}
+
+func (l *lowerer) tmpVar(typ string) string {
+	l.tmpSeq++
+	name := fmt.Sprintf("__tmp%d", l.tmpSeq)
+	v := VarDecl{Name: name, Type: typ, Scope: ScopeLocal}
+	l.vars[name] = v
+	l.ir.Vars = append(l.ir.Vars, v)
+	return name
+}
+
+func (l *lowerer) dynBounds(name string) (arrayInfo, bool) {
+	a, ok := l.arrays[name]
+	if !ok {
+		l.diag = append(l.diag, Diagnostic{Severity: Error, Code: "E_ARRAY", Message: name + " is not an array"})
+		return arrayInfo{}, false
+	}
+	if a.High-a.Low > 64 {
+		l.diag = append(l.diag, Diagnostic{Severity: Error, Code: "E_ARRAY_DYNAMIC", Message: "dynamic index supports at most 65 elements"})
+		return arrayInfo{}, false
+	}
+	return a, true
+}
+
+func (l *lowerer) loadDynamic(name string, idx Expr) {
+	a, ok := l.dynBounds(name)
+	if !ok {
+		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpConst, Value: "0"})
+		return
+	}
+	iv := l.tmpVar("INT")
+	l.expr(idx)
+	l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpStore, Name: iv})
+	tv := l.tmpVar(a.Base)
+	l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpLoad, Name: arrayVarName(name, a.Low)})
+	l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpStore, Name: tv})
+	for i := a.Low + 1; i <= a.High; i++ {
+		lbl := l.newLabel("arridx")
+		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpLoad, Name: iv})
+		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpConst, Value: fmt.Sprint(i)})
+		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpCmp, Name: "="})
+		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpJumpIfZero, Label: lbl})
+		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpLoad, Name: arrayVarName(name, i)})
+		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpStore, Name: tv})
+		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpLabel, Label: lbl})
+	}
+	l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpLoad, Name: tv})
+}
+
+func (l *lowerer) storeDynamic(name string, idx, val Expr) {
+	a, ok := l.dynBounds(name)
+	if !ok {
+		return
+	}
+	iv := l.tmpVar("INT")
+	l.expr(idx)
+	l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpStore, Name: iv})
+	vv := l.tmpVar(a.Base)
+	l.expr(val)
+	l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpStore, Name: vv})
+	for i := a.Low; i <= a.High; i++ {
+		lbl := l.newLabel("arrset")
+		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpLoad, Name: iv})
+		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpConst, Value: fmt.Sprint(i)})
+		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpCmp, Name: "="})
+		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpJumpIfZero, Label: lbl})
+		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpLoad, Name: vv})
+		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpStore, Name: arrayVarName(name, i)})
+		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpLabel, Label: lbl})
+	}
 }

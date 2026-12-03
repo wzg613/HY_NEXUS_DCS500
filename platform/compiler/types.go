@@ -166,12 +166,7 @@ func checkTypes(pou *Pou) Diagnostics {
 					diags = append(diags, Diagnostic{Severity: Error, Code: "E_ARRAY", Message: x.Target + " is not an array"})
 					return
 				}
-				i, cok := constInt(x.Index)
-				if !cok {
-					diags = append(diags, Diagnostic{Severity: Error, Code: "E_ARRAY_INDEX", Message: "only constant array index supported"})
-					return
-				}
-				if i < a.Low || i > a.High {
+				if i, cok := constInt(x.Index); cok && (i < a.Low || i > a.High) {
 					diags = append(diags, Diagnostic{Severity: Error, Code: "E_ARRAY_RANGE", Message: "array index out of range"})
 					return
 				}
