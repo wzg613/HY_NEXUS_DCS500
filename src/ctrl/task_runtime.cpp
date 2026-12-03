@@ -61,6 +61,16 @@ bool TaskRuntime::RequestStep(const std::string& id) {
   return true;
 }
 
+bool TaskRuntime::FaultTask(const std::string& id, const std::string& error) {
+  TaskInfo* t = Mutable(id);
+  if (t == nullptr) return false;
+  t->fault = true;
+  t->paused = false;
+  t->step = false;
+  t->lastError = error;
+  return true;
+}
+
 bool TaskRuntime::ResetFault(const std::string& id, std::uint64_t nowMs) {
   TaskInfo* t = Mutable(id);
   if (t == nullptr) return false;

@@ -116,8 +116,8 @@ int main(int argc, char** argv) {
             std::chrono::steady_clock::now().time_since_epoch()).count());
       };
       auto runProgram = [&](nexus::ctrl::Program* p, const std::vector<std::string>& ins,
-                            const std::vector<std::string>& outs) {
-        if (p == nullptr) return;
+                            const std::vector<std::string>& outs) -> bool {
+        if (p == nullptr) return false;
         std::vector<nexus::ctrl::IoEntry> in(ins.size());
         for (std::size_t i = 0; i < ins.size(); ++i) {
           PointRef ref;
@@ -126,14 +126,14 @@ int main(int argc, char** argv) {
         }
         nexus::ctrl::IoEntry out[64]{};
         std::size_t n = 0;
-        if (p->Exec(in.data(), in.size(), out, 64, &n)) {
-          debug.paused.store(p->Paused());
-          if (!p->Paused()) debug.scans.fetch_add(1);
-          for (std::size_t i = 0; i < n && i < outs.size(); ++i) {
-            PointRef ref;
-            if (ParsePoint(outs[i], &ref)) WritePoint(&slave, ref, out[i].value.f);
-          }
+        if (!p->Exec(in.data(), in.size(), out, 64, &n)) return false;
+        debug.paused.store(p->Paused());
+        if (!p->Paused()) debug.scans.fetch_add(1);
+        for (std::size_t i = 0; i < n && i < outs.size(); ++i) {
+          PointRef ref;
+          if (ParsePoint(outs[i], &ref)) WritePoint(&slave, ref, out[i].value.f);
         }
+        return true;
       };
       auto runOnce = [&]() {
         nexus::ctrl::Program* p = store.Current();

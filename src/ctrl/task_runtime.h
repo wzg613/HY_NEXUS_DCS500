@@ -32,6 +32,7 @@ struct TaskInfo {
   bool paused = false;
   bool step = false;
   bool fault = false;
+  std::string lastError;
 };
 
 class TaskRuntime {
@@ -42,6 +43,7 @@ class TaskRuntime {
   bool SetEnabled(const std::string& id, bool enabled);
   bool SetPaused(const std::string& id, bool paused);
   bool RequestStep(const std::string& id);
+  bool FaultTask(const std::string& id, const std::string& error);
   bool ResetFault(const std::string& id, std::uint64_t nowMs);
 
   std::vector<TaskInfo> List() const;
