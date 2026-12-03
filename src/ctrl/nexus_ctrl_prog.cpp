@@ -110,30 +110,51 @@ int main(int argc, char** argv) {
       return 1;
     }
     modbusOn = true;
-    ctrlThread = std::thread([&store, &slave, &debug]() {
-      while (!g_stop) {
+    ctrlThread = std::thread([&store, &slave, &debug, &tasks]() {
+      auto nowMs = []() -> std::uint64_t {
+        return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+      };
+      auto runOnce = [&]() {
         nexus::ctrl::Program* p = store.Current();
-        if (p != nullptr) {
-          std::vector<std::string> ins, outs;
-          store.Bindings(store.CurrentId(), &ins, &outs);
-          std::vector<nexus::ctrl::IoEntry> in(ins.size());
-          for (std::size_t i = 0; i < ins.size(); ++i) {
+        if (p == nullptr) return;
+        std::vector<std::string> ins, outs;
+        store.Bindings(store.CurrentId(), &ins, &outs);
+        std::vector<nexus::ctrl::IoEntry> in(ins.size());
+        for (std::size_t i = 0; i < ins.size(); ++i) {
+          PointRef ref;
+          const double v = ParsePoint(ins[i], &ref) ? ReadPoint(slave, ref) : 0.0;
+          in[i] = nexus::ctrl::MakeFloat(static_cast<std::uint32_t>(i + 1), v, 0);
+        }
+        nexus::ctrl::IoEntry out[64]{};
+        std::size_t n = 0;
+        if (p->Exec(in.data(), in.size(), out, 64, &n)) {
+          debug.paused.store(p->Paused());
+          if (!p->Paused()) debug.scans.fetch_add(1);
+          for (std::size_t i = 0; i < n && i < outs.size(); ++i) {
             PointRef ref;
-            const double v = ParsePoint(ins[i], &ref) ? ReadPoint(slave, ref) : 0.0;
-            in[i] = nexus::ctrl::MakeFloat(static_cast<std::uint32_t>(i + 1), v, 0);
-          }
-          nexus::ctrl::IoEntry out[64]{};
-          std::size_t n = 0;
-          if (p->Exec(in.data(), in.size(), out, 64, &n)) {
-            debug.paused.store(p->Paused());
-            if (!p->Paused()) debug.scans.fetch_add(1);
-            for (std::size_t i = 0; i < n && i < outs.size(); ++i) {
-              PointRef ref;
-              if (ParsePoint(outs[i], &ref)) WritePoint(&slave, ref, out[i].value.f);
-            }
+            if (ParsePoint(outs[i], &ref)) WritePoint(&slave, ref, out[i].value.f);
           }
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      };
+      while (!g_stop) {
+        if (tasks.List().empty()) {
+          runOnce();
+          std::this_thread::sleep_for(std::chrono::milliseconds(100));
+          continue;
+        }
+        const std::uint64_t now = nowMs();
+        const auto due = tasks.Due(now);
+        if (due.empty()) {
+          std::this_thread::sleep_for(std::chrono::milliseconds(5));
+          continue;
+        }
+        for (const auto& id : due) {
+          const std::uint64_t t0 = nowMs();
+          runOnce();
+          tasks.Complete(id, now, nowMs() - t0);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
       }
     });
   }
