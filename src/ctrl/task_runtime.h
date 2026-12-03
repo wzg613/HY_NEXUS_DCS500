@@ -30,6 +30,7 @@ struct TaskInfo {
   std::uint64_t overruns = 0;
   std::uint64_t lastDurationMs = 0;
   bool paused = false;
+  bool step = false;
   bool fault = false;
 };
 
@@ -40,6 +41,7 @@ class TaskRuntime {
   bool RemoveTask(const std::string& id);
   bool SetEnabled(const std::string& id, bool enabled);
   bool SetPaused(const std::string& id, bool paused);
+  bool RequestStep(const std::string& id);
   bool ResetFault(const std::string& id, std::uint64_t nowMs);
 
   std::vector<TaskInfo> List() const;

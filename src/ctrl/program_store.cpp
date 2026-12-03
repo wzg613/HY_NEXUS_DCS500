@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <dirent.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -69,6 +70,7 @@ bool ProgramStore::InitAt(const std::string& dir, std::string* error) {
   RestoreVars();
   RestoreForces();
   RestoreBreakpoints();
+  RestoreTaskPrograms();
   return true;
 }
 
@@ -674,6 +676,7 @@ bool ProgramStore::LoadTaskProgram(const std::string& taskId, const std::uint8_t
   for (auto& t : taskSlots_) {
     if (t.id == taskId) {
       t.program = program;
+      PersistTaskProgram(taskId, data, size);
       return true;
     }
   }
@@ -681,7 +684,68 @@ bool ProgramStore::LoadTaskProgram(const std::string& taskId, const std::uint8_t
   slot.id = taskId;
   slot.program = program;
   taskSlots_.push_back(std::move(slot));
+  PersistTaskProgram(taskId, data, size);
   return true;
+}
+
+std::string ProgramStore::TaskProgramPath(const std::string& id) const {
+  std::string safe;
+  for (char c : id) safe += (std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_') ? c : '_';
+  return dir_ + "/task_" + safe + ".nsc";
+}
+
+std::string ProgramStore::TaskBindingsPath(const std::string& id) const {
+  std::string safe;
+  for (char c : id) safe += (std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_') ? c : '_';
+  return dir_ + "/task_" + safe + ".bindings";
+}
+
+void ProgramStore::PersistTaskProgram(const std::string& id, const std::uint8_t* data,
+                                      std::size_t size) const {
+  if (!persistent_ || data == nullptr) return;
+  FILE* f = std::fopen(TaskProgramPath(id).c_str(), "wb");
+  if (f == nullptr) return;
+  std::fwrite(data, 1, size, f);
+  std::fclose(f);
+}
+
+void ProgramStore::RestoreTaskPrograms() {
+  if (!persistent_ || dir_.empty()) return;
+  DIR* d = opendir(dir_.c_str());
+  if (d == nullptr) return;
+  struct dirent* ent = nullptr;
+  while ((ent = readdir(d)) != nullptr) {
+    const std::string name = ent->d_name;
+    if (name.rfind("task_", 0) != 0) continue;
+    const std::size_t dot = name.rfind(".nsc");
+    if (dot == std::string::npos || dot + 4 != name.size()) continue;
+    const std::string id = name.substr(5, dot - 5);
+    FILE* f = std::fopen((dir_ + "/" + name).c_str(), "rb");
+    if (f == nullptr) continue;
+    std::fseek(f, 0, SEEK_END);
+    const long sz = std::ftell(f);
+    std::fseek(f, 0, SEEK_SET);
+    std::vector<std::uint8_t> data(static_cast<std::size_t>(sz > 0 ? sz : 0));
+    if (!data.empty()) { if (std::fread(data.data(), 1, data.size(), f) != data.size()) { std::fclose(f); continue; } }
+    std::fclose(f);
+    std::string err;
+    LoadTaskProgram(id, data.data(), data.size(), &err);
+    FILE* bf = std::fopen(TaskBindingsPath(id).c_str(), "r");
+    if (bf != nullptr) {
+      char line[512];
+      std::vector<std::string> ins, outs;
+      bool inInputs = true;
+      while (std::fgets(line, sizeof(line), bf) != nullptr) {
+        std::string s(line);
+        while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
+        if (s == "---") { inInputs = false; continue; }
+        if (!s.empty()) (inInputs ? ins : outs).push_back(s);
+      }
+      std::fclose(bf);
+      SetTaskBindings(id, ins, outs, &err);
+    }
+  }
+  closedir(d);
 }
 
 std::shared_ptr<Program> ProgramStore::TaskProgram(const std::string& taskId) const {
@@ -703,6 +767,13 @@ bool ProgramStore::SetTaskBindings(const std::string& taskId, const std::vector<
     }
     t.inputs = inputs;
     t.outputs = outputs;
+    FILE* bf = std::fopen(TaskBindingsPath(taskId).c_str(), "w");
+    if (bf != nullptr) {
+      for (const auto& s : inputs) std::fprintf(bf, "%s\n", s.c_str());
+      std::fprintf(bf, "---\n");
+      for (const auto& s : outputs) std::fprintf(bf, "%s\n", s.c_str());
+      std::fclose(bf);
+    }
     return true;
   }
   if (error != nullptr) *error = "E_TASK: unknown task";

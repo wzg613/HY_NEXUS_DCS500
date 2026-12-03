@@ -49,6 +49,15 @@ bool TaskRuntime::SetPaused(const std::string& id, bool paused) {
   TaskInfo* t = Mutable(id);
   if (t == nullptr) return false;
   t->paused = paused;
+  if (paused) t->step = false;
+  return true;
+}
+
+bool TaskRuntime::RequestStep(const std::string& id) {
+  TaskInfo* t = Mutable(id);
+  if (t == nullptr) return false;
+  t->paused = true;
+  t->step = true;
   return true;
 }
 
@@ -72,7 +81,8 @@ const TaskInfo* TaskRuntime::Find(const std::string& id) const {
 std::vector<std::string> TaskRuntime::Due(std::uint64_t nowMs) const {
   std::vector<const TaskInfo*> due;
   for (const auto& t : tasks_) {
-    if (!t.config.enabled || t.paused || t.fault) continue;
+    if (!t.config.enabled || t.fault) continue;
+    if (t.paused && !t.step) continue;
     if (t.nextDueMs <= nowMs) due.push_back(&t);
   }
   std::sort(due.begin(), due.end(), [](const TaskInfo* a, const TaskInfo* b) {
@@ -94,6 +104,7 @@ bool TaskRuntime::Complete(const std::string& id, std::uint64_t nowMs, std::uint
   }
   t->lastDurationMs = durationMs;
   ++t->executions;
+  if (t->step) { t->step = false; t->paused = true; }
   if (t->config.watchdogMs > 0 && durationMs > t->config.watchdogMs) {
     ++t->overruns;
     t->fault = true;
@@ -107,7 +118,8 @@ bool TaskRuntime::Complete(const std::string& id, std::uint64_t nowMs, std::uint
 std::uint64_t TaskRuntime::NextDueMs() const {
   std::uint64_t next = 0;
   for (const auto& t : tasks_) {
-    if (!t.config.enabled || t.paused || t.fault) continue;
+    if (!t.config.enabled || t.fault) continue;
+    if (t.paused && !t.step) continue;
     if (next == 0 || t.nextDueMs < next) next = t.nextDueMs;
   }
   return next;

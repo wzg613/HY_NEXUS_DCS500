@@ -161,7 +161,13 @@ int main(int argc, char** argv) {
           store.TaskBindings(id, &ins, &outs);
           const std::uint64_t t0 = nowMs();
           runProgram(p.get(), ins, outs);
-          tasks.Complete(id, now, nowMs() - t0);
+          if (p->Paused()) tasks.SetPaused(id, true);
+          if (!tasks.Complete(id, now, nowMs() - t0)) {
+            for (const auto& o : outs) {
+              PointRef ref;
+              if (ParsePoint(o, &ref)) WritePoint(&slave, ref, 0.0);
+            }
+          }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
       }

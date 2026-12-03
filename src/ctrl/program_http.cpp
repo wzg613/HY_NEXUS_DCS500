@@ -162,6 +162,41 @@ HttpReply ProgramHttpServer::Handle(const std::string& method, const std::string
     r.status = 200; r.body = os.str(); return r;
   }
 
+  if ((method == "GET" || method == "POST") && path.rfind("/ctrl/tasks/", 0) == 0 &&
+      path.size() >= 19 && path.substr(path.size() - 6) == "/debug") {
+    if (tasks_ == nullptr) { r.status = 503; r.body = JsonError("E_TASK", "tasks not ready"); return r; }
+    const std::string id = path.substr(12, path.size() - 12 - 6);
+    const TaskInfo* ti = tasks_->Find(id);
+    if (ti == nullptr) { r.status = 404; r.body = JsonError("E_TASK", "unknown task"); return r; }
+    auto p = store_->TaskProgram(id);
+    if (method == "GET") {
+      std::ostringstream os;
+      os << "{\"paused\":" << (ti->paused ? "true" : "false")
+         << ",\"step\":" << (ti->step ? "true" : "false")
+         << ",\"fault\":" << (ti->fault ? "true" : "false")
+         << ",\"pc\":" << (p != nullptr ? p->PC() : 0)
+         << ",\"breakpoints\":[";
+      if (p != nullptr) {
+        const auto bps = p->Breakpoints();
+        for (std::size_t i = 0; i < bps.size(); ++i) { if (i) os << ','; os << bps[i]; }
+      }
+      os << "]}";
+      r.status = 200; r.body = os.str(); return r;
+    }
+    std::string action;
+    if (!JsonString(body, "action", &action)) { r.status = 400; r.body = JsonError("E_TASK", "action required"); return r; }
+    if (action == "pause") { tasks_->SetPaused(id, true); if (p != nullptr) p->RequestPause(); }
+    else if (action == "resume") { tasks_->SetPaused(id, false); if (p != nullptr) p->RequestResume(); }
+    else if (action == "step") { tasks_->RequestStep(id); if (p != nullptr) p->RequestStep(); }
+    else if (action == "break") {
+      double pc = 0.0; bool enabled = true;
+      if (p == nullptr || !JsonNumber(body, "pc", &pc)) { r.status = 400; r.body = JsonError("E_TASK", "pc required"); return r; }
+      JsonBool(body, "enabled", &enabled);
+      p->SetBreakpoint(static_cast<std::uint32_t>(pc), enabled);
+    } else { r.status = 400; r.body = JsonError("E_TASK", "unknown action"); return r; }
+    r.status = 200; r.body = "{\"ok\":true}"; return r;
+  }
+
   if (method == "POST" && path.rfind("/ctrl/tasks/", 0) == 0 && path.size() >= 18 &&
       path.substr(path.size() - 5) == "/load") {
     const std::string id = path.substr(12, path.size() - 12 - 5);

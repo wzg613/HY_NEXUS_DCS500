@@ -119,6 +119,10 @@ class ProgramStore {
   std::string ForcePath() const;
   std::string VarsPath() const;
   std::string BreakpointsPath() const;
+  std::string TaskProgramPath(const std::string& id) const;
+  std::string TaskBindingsPath(const std::string& id) const;
+  void PersistTaskProgram(const std::string& id, const std::uint8_t* data, std::size_t size) const;
+  void RestoreTaskPrograms();
 
   std::array<Slot, kSlots> slots_{};
   std::vector<TaskSlot> taskSlots_;
