@@ -285,3 +285,15 @@ login/workbench E2E PASS
 - 截图：`engineering-phase2-xref.png`。
 
 验证：tsc/build PASS；login/platform/workbench E2E 3 passed。
+
+### Phase 2 补充：声明/实现分离与补全
+
+- 编辑器分为“实现/声明”视图：
+  - 实现区只显示语句，隐藏 VAR 块；
+  - 声明区只读展示 `header + VAR..END_VAR`，由变量表生成；
+  - 编辑实现时用 `joinPouBody` 还原完整 POU；
+- 新增 `src/model/stBody.ts` 与 2 个单测（拆分/还原）；
+- Monaco 注册 ST 关键字/变量补全，编译诊断以 marker 标注多行；
+- 截图：`engineering-phase2-decl.png`。
+
+验证：vitest 9 passed；tsc/build；login/platform/workbench E2E 3 passed。

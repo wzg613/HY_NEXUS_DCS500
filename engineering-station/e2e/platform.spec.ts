@@ -7,7 +7,7 @@ test('平台：登录→工程→编译→下载→在线值', async ({ page }) 
   await page.getByRole('button', { name: '平台模式' }).click();
 
   await page.locator('.tree-row.project', { hasText: 'demo' }).first().click();
-  await expect(page.getByText('PROGRAM Main')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('y := x + z + 2.0;')).toBeVisible({ timeout: 15000 });
 
   await page.getByRole('button', { name: '编译项目' }).click();
   await expect(page.getByText(/编译成功|编译通过|已编译/).first()).toBeVisible({ timeout: 15000 });

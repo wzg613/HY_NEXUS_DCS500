@@ -14,6 +14,7 @@ import TagsDialog from './TagsDialog';
 import IOMapDialog from './IOMapDialog';
 import { PlatformApi, PlatformDevice, PlatformDiag, PlatformPou, PlatformPouResult, PlatformProject, PlatformTag, PlatformTask, PlatformVariable } from '../services/platform';
 import { api as ctrlApi, IoSnapshot } from '../services/api';
+import { joinPouBody, splitPouBody } from '../model/stBody';
 
 const api = new PlatformApi();
 
@@ -66,6 +67,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   });
   const [ctx, setCtx] = useState<{ x: number; y: number; kind: 'project' | 'device' | 'pou'; id: string } | null>(null);
   const [loginOpen, setLoginOpen] = useState(false);
+  const [editorView, setEditorView] = useState<'impl' | 'decl'>('impl');
   const [tasks, setTasks] = useState<PlatformTask[]>([]);
   const [tags, setTags] = useState<PlatformTag[]>([]);
   const [selIec, setSelIec] = useState<{ kind: 'task' | 'tag'; id: string } | null>(null);
@@ -760,8 +762,28 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
             ))}
             {openPous.length === 0 && <span className="tab-empty">无打开对象</span>}
           </div>
+          {pou && (
+            <div className="editor-subtabs">
+              <button className={editorView === 'impl' ? 'on' : ''} onClick={() => setEditorView('impl')}>实现</button>
+              <button className={editorView === 'decl' ? 'on' : ''} onClick={() => setEditorView('decl')}>声明</button>
+              <span className="muted">声明由右侧变量表生成</span>
+            </div>
+          )}
           <div className="wb-editor">
-            {pou ? <StEditor value={pou.body} errorLine={errorLine} onChange={(v) => { setPou({ ...pou, body: v }); markDirty(); }} /> : <div className="empty">在左侧选择 POU</div>}
+            {!pou && <div className="empty">在左侧选择 POU</div>}
+            {pou && editorView === 'decl' && (
+              <div className="decl-view">
+                <pre>{splitPouBody(pou.body).header}</pre>
+                <pre>{splitPouBody(pou.body).decl || '（无声明，请在右侧变量表添加）'}</pre>
+                <button className="btn" onClick={() => setInspectorTab('variables')}>编辑变量表</button>
+              </div>
+            )}
+            {pou && editorView === 'impl' && (
+              <StEditor value={splitPouBody(pou.body).impl} errorLine={errorLine}
+                        variables={variables.map((v) => v.name)}
+                        diagnostics={diags.map((d) => ({ line: d.line, col: d.col, message: d.message, severity: d.severity }))}
+                        onChange={(v) => { const p = splitPouBody(pou.body); setPou({ ...pou, body: joinPouBody(p.header, p.decl, v) }); markDirty(); }} />
+            )}
           </div>
           <div className={`wb-bottom ${collapsed.bottom ? 'collapsed' : ''}`} style={{ height: collapsed.bottom ? 30 : 190 }}>
             <div className="wb-bottom-tabs">
