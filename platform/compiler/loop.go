@@ -62,7 +62,7 @@ func unrollStmts(stmts []Stmt) ([]Stmt, Diagnostics) {
 		case *If:
 			then, d1 := unrollStmts(x.Then)
 			els, d2 := unrollStmts(x.Else)
-			out = append(out, &If{Cond: x.Cond, Then: then, Else: els})
+			out = append(out, &If{Line: x.Line, Cond: x.Cond, Then: then, Else: els})
 			ds = append(ds, d1...)
 			ds = append(ds, d2...)
 		default:
@@ -77,13 +77,13 @@ func substStmts(stmts []Stmt, name string, val Expr) []Stmt {
 	for _, s := range stmts {
 		switch x := s.(type) {
 		case *Assign:
-			out = append(out, &Assign{Target: x.Target, Index: substExpr(x.Index, name, val), Value: substExpr(x.Value, name, val)})
+			out = append(out, &Assign{Line: x.Line, Target: x.Target, Index: substExpr(x.Index, name, val), Value: substExpr(x.Value, name, val)})
 		case *ExprStmt:
-			out = append(out, &ExprStmt{Expr: substExpr(x.Expr, name, val)})
+			out = append(out, &ExprStmt{Line: x.Line, Expr: substExpr(x.Expr, name, val)})
 		case *If:
-			out = append(out, &If{Cond: substExpr(x.Cond, name, val), Then: substStmts(x.Then, name, val), Else: substStmts(x.Else, name, val)})
+			out = append(out, &If{Line: x.Line, Cond: substExpr(x.Cond, name, val), Then: substStmts(x.Then, name, val), Else: substStmts(x.Else, name, val)})
 		case *For:
-			out = append(out, &For{Var: x.Var, From: substExpr(x.From, name, val), To: substExpr(x.To, name, val), By: substExpr(x.By, name, val), Body: substStmts(x.Body, name, val)})
+			out = append(out, &For{Line: x.Line, Var: x.Var, From: substExpr(x.From, name, val), To: substExpr(x.To, name, val), By: substExpr(x.By, name, val), Body: substStmts(x.Body, name, val)})
 		}
 	}
 	return out

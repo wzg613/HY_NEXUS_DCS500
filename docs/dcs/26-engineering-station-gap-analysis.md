@@ -548,3 +548,14 @@ login/workbench E2E PASS
 - 平台监视表显示 PC/断点，支持设置/清除；
 - 实测：断点 PC2 命中 paused，step 后 PC 2→3，清除后恢复扫描。
 - 在线修改：仍使用 load+activate 事务式切换；输入/输出点数变化由控制器拒绝，旧程序继续运行。
+
+### 源码行映射 / 代码 CRC / 断点持久化
+
+- 编译器 AST/IR 记录语句行号；
+- 平台编译结果 `lines[]` 提供 PC→源码行；
+- 断点 UI 改为按源码行设置，映射到 PC；
+- 控制器 Slot 增加代码 CRC，`/ctrl/program/state` 返回；
+- 下载前比较显示新包 CRC 与活动槽 CRC（相同/不同）；
+- `breakpoints.txt` 按程序 ID 持久化，重启恢复；
+- 实测：断点 PC0 → 重启控制器后仍存在；
+- 多 POU/任务级调试未实现：控制器当前只有单个活动 PROGRAM，无任务调度器。

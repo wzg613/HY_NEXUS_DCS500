@@ -22,6 +22,7 @@ const (
 )
 
 type Instr struct {
+	Line  int
 	Op    Op
 	Name  string
 	Value string

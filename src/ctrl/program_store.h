@@ -31,6 +31,7 @@ class ProgramStore {
     std::uint32_t inputCount = 0;
     std::uint32_t outputCount = 0;
     std::uint32_t instrCount = 0;
+    std::uint32_t crc = 0;
     bool active = false;
     bool previous = false;
   };
@@ -68,6 +69,8 @@ class ProgramStore {
   bool RestoreForces();
   bool PersistVars() const;
   bool RestoreVars();
+  bool PersistBreakpoints() const;
+  bool RestoreBreakpoints();
 
   // 运行期点位绑定：输入/输出下标 -> 控制器点名称（DI0..DO15/AI0..AO7）。
   bool SetBindings(std::uint32_t id, const std::vector<std::string>& inputs,
@@ -83,6 +86,7 @@ class ProgramStore {
     std::uint32_t outputCount = 0;
     std::uint32_t localCount = 0;
     std::uint32_t instrCount = 0;
+    std::uint32_t crc = 0;
     std::vector<std::string> inputBindings;
     std::vector<std::string> outputBindings;
     std::vector<Instr> code;
@@ -98,6 +102,7 @@ class ProgramStore {
   std::string StatePath() const;
   std::string ForcePath() const;
   std::string VarsPath() const;
+  std::string BreakpointsPath() const;
 
   std::array<Slot, kSlots> slots_{};
   std::atomic<Program*> current_{nullptr};

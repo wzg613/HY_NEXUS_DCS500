@@ -68,6 +68,40 @@ bool ProgramStore::InitAt(const std::string& dir, std::string* error) {
   }
   RestoreVars();
   RestoreForces();
+  RestoreBreakpoints();
+  return true;
+}
+
+std::string ProgramStore::BreakpointsPath() const { return dir_ + "/breakpoints.txt"; }
+
+bool ProgramStore::PersistBreakpoints() const {
+  if (!persistent_) return true;
+  const std::string tmp = BreakpointsPath() + ".tmp";
+  FILE* f = std::fopen(tmp.c_str(), "wb");
+  if (f == nullptr) return false;
+  Program* p = Current();
+  if (p != nullptr) {
+    for (auto pc : p->Breakpoints()) {
+      std::fprintf(f, "%u %u\n", CurrentId(), pc);
+    }
+  }
+  std::fclose(f);
+  return std::rename(tmp.c_str(), BreakpointsPath().c_str()) == 0;
+}
+
+bool ProgramStore::RestoreBreakpoints() {
+  if (!persistent_) return true;
+  FILE* f = std::fopen(BreakpointsPath().c_str(), "rb");
+  if (f == nullptr) return errno == ENOENT;
+  unsigned id = 0, pc = 0;
+  Program* p = Current();
+  if (p != nullptr) {
+    for (auto old : p->Breakpoints()) p->SetBreakpoint(old, false);
+  }
+  while (std::fscanf(f, "%u %u", &id, &pc) == 2) {
+    if (p != nullptr && id == CurrentId()) p->SetBreakpoint(pc, true);
+  }
+  std::fclose(f);
   return true;
 }
 
@@ -364,6 +398,7 @@ bool ProgramStore::Activate(std::uint32_t id, std::string* error) {
                     std::memory_order_release);
   PersistVars();
   RestoreForces();
+  RestoreBreakpoints();
   return Persist(error);
 }
 
@@ -397,6 +432,8 @@ std::vector<ProgramStore::Info> ProgramStore::List() const {
     info.inputCount = slots_[i].inputCount;
     info.outputCount = slots_[i].outputCount;
     info.instrCount = slots_[i].instrCount;
+    info.crc = stc::Crc32(reinterpret_cast<const std::uint8_t*>(slots_[i].code.data()),
+                          slots_[i].code.size() * sizeof(Instr));
     info.active = (static_cast<int>(i) == currentIdx_);
     info.previous = (static_cast<int>(i) == previousIdx_);
     out.push_back(info);

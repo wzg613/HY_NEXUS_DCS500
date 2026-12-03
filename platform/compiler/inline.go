@@ -44,7 +44,7 @@ func (e *expander) stmt(s Stmt) []Stmt {
 	switch x := s.(type) {
 	case *Assign:
 		target := e.rename(x.Target)
-		return []Stmt{&Assign{Target: target, Index: e.expr(x.Index), Value: e.expr(x.Value)}}
+		return []Stmt{&Assign{Line: x.Line, Target: target, Index: e.expr(x.Index), Value: e.expr(x.Value)}}
 	case *ExprStmt:
 		if c, ok := x.Expr.(*Call); ok {
 			if def, ok := e.instances[c.Name]; ok {
@@ -54,9 +54,9 @@ func (e *expander) stmt(s Stmt) []Stmt {
 				return e.inlineFCStmts(def)
 			}
 		}
-		return []Stmt{&ExprStmt{Expr: e.expr(x.Expr)}}
+		return []Stmt{&ExprStmt{Line: x.Line, Expr: e.expr(x.Expr)}}
 	case *If:
-		out := &If{Cond: e.expr(x.Cond)}
+		out := &If{Line: x.Line, Cond: e.expr(x.Cond)}
 		for _, t := range x.Then {
 			out.Then = append(out.Then, e.stmt(t)...)
 		}
@@ -112,11 +112,11 @@ func (e *expander) renameStmt(s Stmt, prefix string) []Stmt {
 	switch x := s.(type) {
 	case *Assign:
 		target := prefix + strings.ReplaceAll(x.Target, ".", "__")
-		return []Stmt{&Assign{Target: target, Index: e.renameExpr(x.Index, prefix), Value: e.renameExpr(x.Value, prefix)}}
+		return []Stmt{&Assign{Line: x.Line, Target: target, Index: e.renameExpr(x.Index, prefix), Value: e.renameExpr(x.Value, prefix)}}
 	case *ExprStmt:
-		return []Stmt{&ExprStmt{Expr: e.renameExpr(x.Expr, prefix)}}
+		return []Stmt{&ExprStmt{Line: x.Line, Expr: e.renameExpr(x.Expr, prefix)}}
 	case *If:
-		out := &If{Cond: e.renameExpr(x.Cond, prefix)}
+		out := &If{Line: x.Line, Cond: e.renameExpr(x.Cond, prefix)}
 		for _, t := range x.Then {
 			out.Then = append(out.Then, e.renameStmt(t, prefix)...)
 		}

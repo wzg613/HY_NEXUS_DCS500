@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"net/http"
 	"os"
@@ -129,9 +130,13 @@ func (a *API) downloadProject(w http.ResponseWriter, r *http.Request) {
 				active = st
 			}
 		}
+		crc := uint32(0)
+		if len(pkg) > 28 {
+			crc = crc32.ChecksumIEEE(pkg[28 : 28+int(binaryLE32(pkg[20:24]))])
+		}
 		writeJSON(w, 200, map[string]any{
 			"ok": true, "pou": pkgPou, "inputs": len(ins), "outputs": len(outs),
-			"packageBytes": len(pkg), "controller": active,
+			"packageBytes": len(pkg), "crc": crc, "controller": active,
 		})
 		return
 	}
@@ -261,4 +266,11 @@ func (a *API) controllerDebug(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_, _ = w.Write(rb)
+}
+
+func binaryLE32(b []byte) uint32 {
+	if len(b) < 4 {
+		return 0
+	}
+	return uint32(b[0]) | uint32(b[1])<<8 | uint32(b[2])<<16 | uint32(b[3])<<24
 }

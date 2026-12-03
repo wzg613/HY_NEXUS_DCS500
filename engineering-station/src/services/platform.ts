@@ -10,7 +10,7 @@ export interface PlatformDiag {
 }
 export interface PlatformPouResult {
   name: string; kind: string; language: string;
-  diagnostics: PlatformDiag[]; irCount: number; package?: string;
+  diagnostics: PlatformDiag[]; irCount: number; package?: string; lines?: number[];
 }
 
 export class PlatformApi {

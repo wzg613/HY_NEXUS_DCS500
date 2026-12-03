@@ -136,6 +136,7 @@ type pouResultDTO struct {
 	Language    string    `json:"language"`
 	Diagnostics []diagDTO `json:"diagnostics"`
 	IRCount     int       `json:"irCount"`
+	Lines       []int     `json:"lines,omitempty"`
 	Package     string    `json:"package,omitempty"`
 }
 
@@ -151,6 +152,10 @@ func toDTO(r compiler.Result) pouResultDTO {
 	}
 	if r.IR != nil {
 		out.IRCount = len(r.IR.Instrs)
+		out.Lines = make([]int, len(r.IR.Instrs))
+		for i, ins := range r.IR.Instrs {
+			out.Lines[i] = ins.Line
+		}
 	}
 	if r.Pou != nil && r.Pou.Kind == compiler.Program && !r.Diagnostics.HasErrors() {
 		if pkg, err := (compiler.NSCBackend{}).Emit(r.IR); err == nil {

@@ -53,6 +53,31 @@ func (l *lowerer) newLabel(prefix string) string {
 }
 
 func (l *lowerer) stmt(s Stmt) {
+	start := len(l.ir.Instrs)
+	l.stmtInner(s)
+	line := stmtLine(s)
+	for i := start; i < len(l.ir.Instrs); i++ {
+		if l.ir.Instrs[i].Line == 0 {
+			l.ir.Instrs[i].Line = line
+		}
+	}
+}
+
+func stmtLine(s Stmt) int {
+	switch x := s.(type) {
+	case *Assign:
+		return x.Line
+	case *If:
+		return x.Line
+	case *For:
+		return x.Line
+	case *ExprStmt:
+		return x.Line
+	}
+	return 0
+}
+
+func (l *lowerer) stmtInner(s Stmt) {
 	switch x := s.(type) {
 	case *Assign:
 		target := x.Target

@@ -41,6 +41,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [ctrlVarsOk, setCtrlVarsOk] = useState(true);
   const [debug, setDebug] = useState<{ paused: boolean; scans: number; pc: number; breakpoints: number[] }>({ paused: false, scans: 0, pc: 0, breakpoints: [] });
   const [preview, setPreview] = useState<any>(null);
+  const [lineMap, setLineMap] = useState<number[]>([]);
   const [msgIndex, setMsgIndex] = useState(0);
   const [io, setIo] = useState<IoSnapshot | null>(null);
   const [online, setOnline] = useState<Record<string, { value: number; quality: string }>>({});
@@ -439,6 +440,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       for (const res of r.results) for (const d of res.diagnostics) all.push({ pou: res.name, line: d.line, col: d.col, code: d.code, message: d.message, severity: d.severity });
       setMessages(all); setBottomTab('messages');
       setPkg(mine?.package ?? '');
+      setLineMap(mine?.lines ?? []);
       setErrorLine(mine?.diagnostics?.find((d) => d.severity === 0)?.line);
       setMsg(r.ok ? `编译成功（${mine?.irCount ?? 0} 条 IR）` : '编译失败');
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
@@ -714,14 +716,16 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       return (
         <div className="msglist">
           <div className="pane-actions" style={{ padding: '4px 10px' }}>
-            <span className="muted">扫描 {debug.scans} · PC {debug.pc}</span>
+            <span className="muted">扫描 {debug.scans} · PC {debug.pc} · 行 {lineMap[debug.pc] ?? '-'}</span>
             <button className="mini" onClick={async () => { try { await api.debugAction('pause'); setDebug((d) => ({ ...d, paused: true })); } catch (e) { setError((e as Error).message); } }}>暂停</button>
             <button className="mini" onClick={async () => { try { await api.debugAction('resume'); setDebug((d) => ({ ...d, paused: false })); } catch (e) { setError((e as Error).message); } }}>继续</button>
             <button className="mini" onClick={async () => { try { await api.debugAction('step'); setDebug((d) => ({ ...d, paused: false })); } catch (e) { setError((e as Error).message); } }}>单步</button>
             <button className="mini" onClick={async () => {
-              const v = Number(window.prompt('断点 PC（指令序号）', String(debug.pc)));
-              if (!Number.isFinite(v)) return;
-              try { await api.setBreakpoint(v, !debug.breakpoints.includes(v)); const d = await api.debugState(); setDebug(d); } catch (e) { setError((e as Error).message); }
+              const line = Number(window.prompt('断点源码行（与编辑器行号一致）', String(lineMap[debug.pc] ?? '')));
+              if (!Number.isFinite(line)) return;
+              const pc = lineMap.indexOf(line);
+              if (pc < 0) { setError(`源码行 ${line} 没有对应指令，请先编译`); return; }
+              try { await api.setBreakpoint(pc, !debug.breakpoints.includes(pc)); const d = await api.debugState(); setDebug(d); } catch (e) { setError((e as Error).message); }
             }}>断点</button>
             {debug.breakpoints.length > 0 && <span className="muted">BP {debug.breakpoints.join(',')}</span>}
             {debug.paused && <span className="chip">PAUSED</span>}
@@ -1180,6 +1184,8 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
                 <tr><th>新包大小</th><td>{preview.packageBytes} B</td></tr>
                 <tr><th>控制器活动 ID</th><td>{preview.controller?.active ?? '-'}</td></tr>
                 <tr><th>控制器槽位</th><td>{(preview.controller?.slots ?? []).find((s: any) => s.active)?.input ?? '-'} 入 / {(preview.controller?.slots ?? []).find((s: any) => s.active)?.output ?? '-'} 出</td></tr>
+                <tr><th>代码 CRC</th><td>{preview.crc ?? '-'} / 控制器 {(preview.controller?.slots ?? []).find((s: any) => s.active)?.crc ?? '-'}
+                  {(() => { const a = (preview.controller?.slots ?? []).find((s: any) => s.active)?.crc; return a !== undefined && a === preview.crc ? '（相同）' : '（不同）'; })()}</td></tr>
               </tbody>
             </table>
             <div className="modal-actions"><button className="btn" onClick={() => setPreview(null)}>关闭</button></div>

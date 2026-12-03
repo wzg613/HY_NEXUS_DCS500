@@ -110,7 +110,8 @@ std::string StateJson(const ProgramStore& store) {
     os << "{\"id\":" << s.id << ",\"input\":" << s.inputCount << ",\"output\":"
        << s.outputCount << ",\"instr\":" << s.instrCount
        << ",\"active\":" << (s.active ? "true" : "false")
-       << ",\"previous\":" << (s.previous ? "true" : "false") << '}';
+       << ",\"previous\":" << (s.previous ? "true" : "false")
+       << ",\"crc\":" << s.crc << '}';
   }
   os << "]}";
   return os.str();
@@ -165,6 +166,7 @@ HttpReply ProgramHttpServer::Handle(const std::string& method, const std::string
       if (p == nullptr || !JsonNumber(body, "pc", &pc)) { r.status = 400; r.body = JsonError("E_DEBUG", "pc required"); return r; }
       JsonBool(body, "enabled", &enabled);
       const bool ok = p->SetBreakpoint(static_cast<std::uint32_t>(pc), enabled);
+      if (ok) store_->PersistBreakpoints();
       r.status = ok ? 200 : 400;
       r.body = ok ? "{\"ok\":true}" : JsonError("E_DEBUG", "breakpoint rejected");
       return r;

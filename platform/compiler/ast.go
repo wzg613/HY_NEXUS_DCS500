@@ -60,23 +60,29 @@ func (*Index) expr()   {}
 type Stmt interface{ stmt() }
 
 type Assign struct {
+	Line   int
 	Target string
 	Index  Expr
 	Value  Expr
 }
 type If struct {
+	Line int
 	Cond Expr
 	Then []Stmt
 	Else []Stmt
 }
 type For struct {
+	Line int
 	Var  string
 	From Expr
 	To   Expr
 	By   Expr
 	Body []Stmt
 }
-type ExprStmt struct{ Expr Expr }
+type ExprStmt struct {
+	Line int
+	Expr Expr
+}
 
 func (*Assign) stmt()   {}
 func (*If) stmt()       {}

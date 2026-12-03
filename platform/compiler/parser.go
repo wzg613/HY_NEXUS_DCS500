@@ -158,6 +158,7 @@ func (p *Parser) Parse() (*Pou, Diagnostics) {
 }
 
 func (p *Parser) parseStmt() Stmt {
+	line := p.tok.Line
 	if p.tok.Text == "IF" {
 		p.next()
 		cond := p.parseExpr()
@@ -179,7 +180,7 @@ func (p *Parser) parseStmt() Stmt {
 			}
 		}
 		p.expect(TokKeyword, "END_IF")
-		return &If{Cond: cond, Then: then, Else: els}
+		return &If{Line: line, Cond: cond, Then: then, Else: els}
 	}
 	if p.tok.Text == "FOR" {
 		p.next()
@@ -216,7 +217,7 @@ func (p *Parser) parseStmt() Stmt {
 			}
 		}
 		p.next()
-		return &For{Var: v, From: from, To: to, By: by, Body: body}
+		return &For{Line: line, Var: v, From: from, To: to, By: by, Body: body}
 	}
 	if p.tok.Kind != TokIdent {
 		p.err("E_STMT", "expect statement, got "+p.tok.Text)
@@ -234,12 +235,12 @@ func (p *Parser) parseStmt() Stmt {
 		p.next()
 		v := p.parseExpr()
 		p.expect(TokOp, ";")
-		return &Assign{Target: name, Index: idx, Value: v}
+		return &Assign{Line: line, Target: name, Index: idx, Value: v}
 	}
 	if p.tok.Text == "(" {
 		call := p.parseCall(name)
 		p.expect(TokOp, ";")
-		return &ExprStmt{Expr: call}
+		return &ExprStmt{Line: line, Expr: call}
 	}
 	p.err("E_STMT", "expect ':=' after "+name)
 	p.next()
