@@ -12,7 +12,7 @@ import DiagnosticsDialog from './DiagnosticsDialog';
 import TasksDialog from './TasksDialog';
 import TagsDialog from './TagsDialog';
 import IOMapDialog from './IOMapDialog';
-import { PlatformApi, PlatformDevice, PlatformDiag, PlatformPou, PlatformPouResult, PlatformProject, PlatformVariable } from '../services/platform';
+import { PlatformApi, PlatformDevice, PlatformDiag, PlatformPou, PlatformPouResult, PlatformProject, PlatformTag, PlatformTask, PlatformVariable } from '../services/platform';
 import { api as ctrlApi, IoSnapshot } from '../services/api';
 
 const api = new PlatformApi();
@@ -65,8 +65,9 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   });
   const [ctx, setCtx] = useState<{ x: number; y: number; kind: 'project' | 'device' | 'pou'; id: string } | null>(null);
   const [loginOpen, setLoginOpen] = useState(false);
-  const [tasks, setTasks] = useState<{ id: string; name: string; kind: string; intervalMs: number; programId?: string }[]>([]);
-  const [tags, setTags] = useState<{ id: string; name: string; type: string; address?: string; binding?: string }[]>([]);
+  const [tasks, setTasks] = useState<PlatformTask[]>([]);
+  const [tags, setTags] = useState<PlatformTag[]>([]);
+  const [selIec, setSelIec] = useState<{ kind: 'task' | 'tag'; id: string } | null>(null);
   const [tasksOpen, setTasksOpen] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
   const [ioMapOpen, setIoMapOpen] = useState(false);
@@ -502,6 +503,47 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   }
 
   function renderProperties() {
+    if (selIec?.kind === 'task') {
+      const t = tasks.find((x) => x.id === selIec.id);
+      if (t) return (
+        <div className="props">
+          <dl>
+            <dt>对象</dt><dd>任务</dd>
+            <dt>名称</dt><dd>{t.name}</dd>
+            <dt>类型</dt><dd>{t.kind}</dd>
+            <dt>周期</dt><dd>{t.intervalMs} ms</dd>
+            <dt>优先级</dt><dd>{t.priority}</dd>
+            <dt>程序</dt><dd>{pous.find((p) => p.id === t.programId)?.name ?? '-'}</dd>
+            <dt>启用</dt><dd>{t.enabled ? '是' : '否'}</dd>
+          </dl>
+          <div className="pane-actions">
+            <button className="btn" onClick={() => setTasksOpen(true)}>编辑任务</button>
+            <button className="btn" onClick={() => { setSelIec(null); }}>取消选择</button>
+          </div>
+        </div>
+      );
+    }
+    if (selIec?.kind === 'tag') {
+      const t = tags.find((x) => x.id === selIec.id);
+      if (t) return (
+        <div className="props">
+          <dl>
+            <dt>对象</dt><dd>全局标签</dd>
+            <dt>名称</dt><dd>{t.name}</dd>
+            <dt>类型</dt><dd>{t.type}</dd>
+            <dt>地址</dt><dd className="mono">{t.address || '-'}</dd>
+            <dt>设备点</dt><dd className="mono">{t.binding || '未映射'}</dd>
+            <dt>注释</dt><dd>{t.comment || '-'}</dd>
+            <dt>只读</dt><dd>{t.readonly ? '是' : '否'}</dd>
+            <dt>保持</dt><dd>{t.retain ? '是' : '否'}</dd>
+          </dl>
+          <div className="pane-actions">
+            <button className="btn" onClick={() => setTagsOpen(true)}>编辑标签</button>
+            <button className="btn" onClick={() => { setSelIec(null); }}>取消选择</button>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="props">
         <dl>
@@ -657,7 +699,8 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
                         <button className="mini" title="任务配置" onClick={() => setTasksOpen(true)}>＋</button>
                       </div>
                       {tasks.map((t) => (
-                        <div key={t.id} className="tree-row task" onClick={() => setTasksOpen(true)}>
+                        <div key={t.id} className={`tree-row task ${selIec?.kind === 'task' && selIec.id === t.id ? 'selected' : ''}`}
+                             onClick={() => { setSelIec({ kind: 'task', id: t.id }); setInspectorTab('properties'); }}>
                           <span className="tree-ico">◷</span><span className="name">{t.name}</span><span className="chip">{t.intervalMs}ms</span>
                         </div>
                       ))}
@@ -665,7 +708,8 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
                         <button className="mini" title="全局标签" onClick={() => setTagsOpen(true)}>＋</button>
                       </div>
                       {tags.map((t) => (
-                        <div key={t.id} className="tree-row tag" onClick={() => setTagsOpen(true)}>
+                        <div key={t.id} className={`tree-row tag ${selIec?.kind === 'tag' && selIec.id === t.id ? 'selected' : ''}`}
+                             onClick={() => { setSelIec({ kind: 'tag', id: t.id }); setInspectorTab('properties'); }}>
                           <span className="tree-ico">#</span><span className="name">{t.name}</span><span className="chip">{t.type}</span>
                         </div>
                       ))}
