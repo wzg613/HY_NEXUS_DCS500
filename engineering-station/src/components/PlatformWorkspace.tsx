@@ -34,6 +34,8 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [pointOpts, setPointOpts] = useState<{ value: string; label: string; bool: boolean }[]>([]);
   const [refs, setRefs] = useState<{ pouId: string; pouName: string; line: number; text: string }[]>([]);
   const [refSymbol, setRefSymbol] = useState('');
+  const [watch, setWatch] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('wb.watch') ?? '[]'); } catch { return []; } });
+  const [watchAdd, setWatchAdd] = useState('');
   const [msgIndex, setMsgIndex] = useState(0);
   const [io, setIo] = useState<IoSnapshot | null>(null);
   const [online, setOnline] = useState<Record<string, { value: number; quality: string }>>({});
@@ -62,7 +64,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [dirtyIds, setDirtyIds] = useState<string[]>([]);
   const dirty = !!pou && dirtyIds.includes(pou.id);
   const [messages, setMessages] = useState<{ pou: string; line: number; col: number; code: string; message: string; severity: number }[]>([]);
-  const [bottomTab, setBottomTab] = useState<'messages' | 'diagnostics' | 'online' | 'references'>('messages');
+  const [bottomTab, setBottomTab] = useState<'messages' | 'diagnostics' | 'online' | 'references' | 'watch'>('messages');
   const [inspectorTab, setInspectorTab] = useState<'properties' | 'toolbox'>('toolbox');
   const [declH, setDeclH] = useState(() => Number(localStorage.getItem('wb.declH') ?? 220));
   const [declCollapsed, setDeclCollapsed] = useState(() => localStorage.getItem('wb.declCollapsed') === '1');
@@ -99,6 +101,10 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       if (!project && r.projects.length) await selectProject(r.projects[0]);
     } catch (e) { setError((e as Error).message); }
   }
+
+  useEffect(() => {
+    localStorage.setItem('wb.watch', JSON.stringify(watch));
+  }, [watch]);
 
   useEffect(() => {
     localStorage.setItem('wb.left', String(leftW));
@@ -686,6 +692,35 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   }
 
   function renderBottom() {
+    if (bottomTab === 'watch') {
+      return (
+        <div className="msglist">
+          <div className="pane-actions" style={{ padding: '4px 10px' }}>
+            <select className="input" value={watchAdd} onChange={(e) => setWatchAdd(e.target.value)}>
+              <option value="">选择变量…</option>
+              {variables.map((v) => <option key={v.id} value={v.name}>{v.name}</option>)}
+            </select>
+            <button className="btn" disabled={!watchAdd} onClick={() => { if (watchAdd && !watch.includes(watchAdd)) setWatch([...watch, watchAdd]); setWatchAdd(''); }}>添加到监视</button>
+          </div>
+          <table className="table">
+            <thead><tr><th>名称</th><th>类型</th><th>位置</th><th>值</th><th>质量</th><th /></tr></thead>
+            <tbody>
+              {watch.map((n) => {
+                const v = variables.find((x) => x.name === n);
+                const o = online[n];
+                return (
+                  <tr key={n}><td>{n}</td><td>{v?.type ?? '-'}</td><td>{v?.binding || '内部'}</td>
+                    <td className="num">{o?.quality === 'good' ? o.value.toFixed(3) : '-'}</td>
+                    <td>{o?.quality ?? '未绑定'}</td>
+                    <td><button className="mini" onClick={() => setWatch(watch.filter((x) => x !== n))}>×</button></td></tr>
+                );
+              })}
+              {watch.length === 0 && <tr><td colSpan={6} className="empty">监视表为空</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      );
+    }
     if (bottomTab === 'references') {
       return (
         <div className="msglist">
@@ -982,6 +1017,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
               <button className={bottomTab === 'diagnostics' ? 'on' : ''} onClick={() => setBottomTab('diagnostics')}>诊断 <span className="badge">{diags.length}</span></button>
               <button className={bottomTab === 'online' ? 'on' : ''} onClick={() => setBottomTab('online')}>在线值</button>
               <button className={bottomTab === 'references' ? 'on' : ''} onClick={() => setBottomTab('references')}>交叉引用 <span className="badge">{refs.length}</span></button>
+              <button className={bottomTab === 'watch' ? 'on' : ''} onClick={() => setBottomTab('watch')}>监视表 <span className="badge">{watch.length}</span></button>
               <span className="spacer" />
               <span className="muted">{io ? '控制器在线' : '控制器离线'} · 1.5s</span>
               <button className="mini" title={collapsed.bottom ? '展开面板' : '折叠面板'} onClick={() => setCollapsed({ ...collapsed, bottom: !collapsed.bottom })}>{collapsed.bottom ? '▴' : '▾'}</button>
