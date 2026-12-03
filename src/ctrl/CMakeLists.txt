@@ -15,6 +15,7 @@ add_library(nexus_ctrl STATIC
   stc/program_package.cpp
   program_store.cpp
   program_http.cpp
+  task_runtime.cpp
   modbus_slave.cpp
   eip_adapter.cpp
   eip_point_map.cpp
