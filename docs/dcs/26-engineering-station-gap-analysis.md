@@ -347,3 +347,18 @@ login/workbench E2E PASS
 - 响应头 `X-Compile-Selected` 显示本次编译 POU 数；
 - 单测：首次 selected=2，修改 B 后 selected=1；
 - `force=1` 仍强制全量。
+
+## 14. P0 工作台对齐 CODESYS（2026-12-03）
+
+参考 CODESYS 截图调整：
+
+- 声明表移至中央上方：类别 / 名称 / 地址·绑定 / 数据类型 / 初值 / 保持 / 注释 / 目标 / 值；
+- 声明表高度可拖拽、可折叠；
+- 右侧改为「工具箱 / 属性」：
+  - 工具箱提供基本指令、位逻辑、运算、功能分组并可插入编辑器；
+  - 属性显示项目/POU/任务/标签；
+- 代码区位于声明表下方，多标签/底部面板/状态栏保留；
+- 右侧默认宽度收窄至 360，声明表最小宽度 700；
+- 截图：`engineering-codesys-layout.png`。
+
+验证：tsc/build PASS；login/platform/workbench E2E 3 passed。

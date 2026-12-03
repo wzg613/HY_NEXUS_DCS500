@@ -10,6 +10,7 @@ export default function StEditor(props: {
   errorLine?: number;
   variables?: string[];
   diagnostics?: EditorDiag[];
+  onReady?: (api: { insert: (text: string) => void }) => void;
 }) {
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<typeof Monaco | null>(null);
@@ -39,6 +40,14 @@ export default function StEditor(props: {
       },
     });
     setMarkers(monaco);
+    props.onReady?.({
+      insert: (text: string) => {
+        const sel = editor.getSelection();
+        if (!sel) { editor.setPosition({ lineNumber: 1, column: 1 }); }
+        editor.executeEdits('toolbox', [{ range: sel ?? editor.getSelection()!, text }]);
+        editor.focus();
+      },
+    });
   };
 
   function setMarkers(monaco: typeof Monaco) {

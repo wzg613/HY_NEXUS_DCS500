@@ -62,9 +62,13 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const dirty = !!pou && dirtyIds.includes(pou.id);
   const [messages, setMessages] = useState<{ pou: string; line: number; col: number; code: string; message: string; severity: number }[]>([]);
   const [bottomTab, setBottomTab] = useState<'messages' | 'diagnostics' | 'online' | 'references'>('messages');
-  const [inspectorTab, setInspectorTab] = useState<'properties' | 'variables'>('variables');
+  const [inspectorTab, setInspectorTab] = useState<'properties' | 'toolbox'>('toolbox');
+  const [declH, setDeclH] = useState(() => Number(localStorage.getItem('wb.declH') ?? 220));
+  const [declCollapsed, setDeclCollapsed] = useState(() => localStorage.getItem('wb.declCollapsed') === '1');
+  const [toolboxQuery, setToolboxQuery] = useState('');
+  const editorApi = useRef<{ insert: (text: string) => void } | null>(null);
   const [leftW, setLeftW] = useState(() => Number(localStorage.getItem('wb.left') ?? 260));
-  const [rightW, setRightW] = useState(() => Number(localStorage.getItem('wb.right') ?? 420));
+  const [rightW, setRightW] = useState(() => Number(localStorage.getItem('wb.right') ?? 360));
   const [collapsed, setCollapsed] = useState<{ left: boolean; right: boolean; bottom: boolean }>(() => {
     try { return JSON.parse(localStorage.getItem('wb.collapsed') ?? '{"left":false,"right":false,"bottom":false}'); }
     catch { return { left: false, right: false, bottom: false }; }
@@ -91,9 +95,11 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
 
   useEffect(() => {
     localStorage.setItem('wb.left', String(leftW));
+    localStorage.setItem('wb.declH', String(declH));
+    localStorage.setItem('wb.declCollapsed', declCollapsed ? '1' : '0');
     localStorage.setItem('wb.right', String(rightW));
     localStorage.setItem('wb.collapsed', JSON.stringify(collapsed));
-  }, [leftW, rightW, collapsed]);
+  }, [leftW, rightW, collapsed, declH, declCollapsed]);
 
   useEffect(() => {
     const close = () => setCtx(null);
@@ -208,6 +214,16 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       }
       return next;
     });
+  }
+
+  function startResizeDecl(ev: { clientY: number; preventDefault: () => void }) {
+    ev.preventDefault();
+    const startY = ev.clientY;
+    const startH = declH;
+    const move = (e: PointerEvent) => setDeclH(Math.min(540, Math.max(80, startH + e.clientY - startY)));
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
   }
 
   function startResize(side: 'left' | 'right', ev: { clientX: number; preventDefault: () => void }) {
@@ -468,30 +484,33 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
         {variables.length === 0 && <div className="empty">无变量</div>}
         <div className="table-scroll">
           <table className="table var-table">
-            <thead><tr><th>名称</th><th>类型</th><th>作用域</th><th>绑定/来源</th><th>目标</th><th>值</th><th>初值</th><th>注释</th><th>R</th><th /></tr></thead>
+            <thead><tr><th>类别</th><th>名称</th><th>地址/绑定</th><th>数据类型</th><th>初值</th><th>保持</th><th>注释</th><th>目标</th><th>值</th><th /></tr></thead>
             <tbody>
               {variables.map((v, i) => (
                 <tr key={v.id}>
-                  <td><div style={{ display: 'flex', gap: 2 }}><input className="input" value={v.name}
-                             onChange={(e) => patchVar(i, { name: e.target.value })}
-                             onBlur={() => showRefs(v.name)} />
-                    <button className="mini" title="查找引用" onClick={() => void showRefs(v.name)}>⌕</button></div></td>
-                  <td>
-                    <select className="input" value={v.type} onChange={(e) => patchVar(i, { type: e.target.value })}>
-                      {['BOOL', 'INT', 'DINT', 'REAL', 'LREAL', 'TIME', 'STRING'].map((t) => <option key={t}>{t}</option>)}
-                    </select>
-                  </td>
                   <td>
                     <select className="input" value={v.scope} onChange={(e) => patchVar(i, { scope: e.target.value })}>
                       {['VAR_INPUT', 'VAR_OUTPUT', 'VAR_IN_OUT', 'VAR'].map((t) => <option key={t}>{t}</option>)}
                     </select>
                   </td>
+                  <td><div style={{ display: 'flex', gap: 2 }}><input className="input" value={v.name}
+                             onChange={(e) => patchVar(i, { name: e.target.value })}
+                             onBlur={() => showRefs(v.name)} />
+                    <button className="mini" title="查找引用" onClick={() => void showRefs(v.name)}>⌕</button></div></td>
                   <td>
                     <select className="input" value={v.binding ?? ''} onChange={(e) => patchVar(i, { binding: e.target.value })}>
                       <option value="">—</option>
                       {bindingOptions(v).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                     </select>
                   </td>
+                  <td>
+                    <select className="input" value={v.type} onChange={(e) => patchVar(i, { type: e.target.value })}>
+                      {['BOOL', 'INT', 'DINT', 'REAL', 'LREAL', 'TIME', 'STRING'].map((t) => <option key={t}>{t}</option>)}
+                    </select>
+                  </td>
+                  <td><input className="input" value={v.init ?? ''} onChange={(e) => patchVar(i, { init: e.target.value })} /></td>
+                  <td><input type="checkbox" checked={!!v.retain} onChange={(e) => patchVar(i, { retain: e.target.checked })} /></td>
+                  <td><input className="input" value={v.comment ?? ''} onChange={(e) => patchVar(i, { comment: e.target.value })} /></td>
                   <td>
                     <select className="input" value={v.target ?? ''} disabled={v.scope !== 'VAR_INPUT'}
                             onChange={(e) => patchVar(i, { target: e.target.value })}>
@@ -500,9 +519,6 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
                     </select>
                   </td>
                   <td className="num">{online[v.name]?.quality === 'good' ? online[v.name].value.toFixed(3) : (online[v.name]?.quality ?? '-')}</td>
-                  <td><input className="input" value={v.init ?? ''} onChange={(e) => patchVar(i, { init: e.target.value })} /></td>
-                  <td><input className="input" value={v.comment ?? ''} onChange={(e) => patchVar(i, { comment: e.target.value })} /></td>
-                  <td><input type="checkbox" checked={!!v.retain} onChange={(e) => patchVar(i, { retain: e.target.checked })} /></td>
                   <td><button className="mini" onClick={() => removeVar(i)}>×</button></td>
                 </tr>
               ))}
@@ -519,6 +535,46 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
             ))}
           </div>
         )}
+      </div>
+    );
+  }
+
+  function renderToolbox() {
+    const q = toolboxQuery.trim().toLowerCase();
+    const groups: { title: string; items: { label: string; code: string }[] }[] = [
+      { title: '基本指令', items: [
+        { label: 'IF … END_IF', code: 'IF  THEN\n  \nEND_IF;\n' },
+        { label: 'FOR … END_FOR', code: 'FOR i := 0 TO 9 DO\n  \nEND_FOR;\n' },
+        { label: 'WHILE … END_WHILE', code: 'WHILE  DO\n  \nEND_WHILE;\n' },
+        { label: 'CASE … END_CASE', code: 'CASE  OF\n  0: ;\nELSE\n  ;\nEND_CASE;\n' },
+        { label: 'RETURN', code: 'RETURN;' },
+      ]},
+      { title: '位逻辑', items: ['AND', 'OR', 'XOR', 'NOT'].map((x) => ({ label: x, code: ` ${x} ` })) },
+      { title: '运算', items: ['+', '-', '*', '/', 'MOD'].map((x) => ({ label: x, code: ` ${x} ` })) },
+      { title: '功能', items: ['ABS', 'MIN', 'MAX', 'SEL', 'LIMIT'].map((x) => ({ label: x, code: `${x}()` })) },
+    ].map((g) => ({ ...g, items: g.items.filter((it) => !q || it.label.toLowerCase().includes(q)) })).filter((g) => g.items.length > 0);
+    if (pou?.language === 'FBD') {
+      return (
+        <div className="toolbox">
+          <div className="muted" style={{ padding: 8 }}>FBD 工具箱在画布内；右侧属性可查看对象。</div>
+        </div>
+      );
+    }
+    return (
+      <div className="toolbox">
+        <input className="input" style={{ margin: 8, width: 'calc(100% - 16px)' }} placeholder="搜索指令…"
+               value={toolboxQuery} onChange={(e) => setToolboxQuery(e.target.value)} />
+        {groups.map((g) => (
+          <div key={g.title} className="tb-group">
+            <div className="tb-title">▾ {g.title}</div>
+            {g.items.map((it) => (
+              <button key={it.label} className="tb-item" onClick={() => {
+                if (editorView === 'decl') setEditorView('impl');
+                editorApi.current?.insert(it.code);
+              }}>{it.label}</button>
+            ))}
+          </div>
+        ))}
       </div>
     );
   }
@@ -789,11 +845,22 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
             ))}
             {openPous.length === 0 && <span className="tab-empty">无打开对象</span>}
           </div>
+          {pou && (
+            <div className={`decl-pane ${declCollapsed ? 'collapsed' : ''}`} style={{ height: declCollapsed ? 30 : declH }}>
+              <div className="decl-pane-head">
+                <span>声明</span><span className="muted">{pou.name}</span>
+                <span className="spacer" />
+                <button className="mini" title={declCollapsed ? '展开声明' : '折叠声明'} onClick={() => setDeclCollapsed(!declCollapsed)}>{declCollapsed ? '▾' : '▴'}</button>
+              </div>
+              {!declCollapsed && <div className="decl-pane-body">{renderVariables()}</div>}
+            </div>
+          )}
+          {pou && !declCollapsed && <div className="splitter-h" onPointerDown={(e) => startResizeDecl(e)} />}
           {pou && pou.language !== 'FBD' && (
             <div className="editor-subtabs">
               <button className={editorView === 'impl' ? 'on' : ''} onClick={() => setEditorView('impl')}>实现</button>
               <button className={editorView === 'decl' ? 'on' : ''} onClick={() => setEditorView('decl')}>声明</button>
-              <span className="muted">声明由右侧变量表生成</span>
+              <span className="muted">声明由上方声明表生成</span>
             </div>
           )}
           <div className="wb-editor">
@@ -810,13 +877,13 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
             {pou && pou.language !== 'FBD' && editorView === 'decl' && (
               <div className="decl-view">
                 <pre>{splitPouBody(pou.body).header}</pre>
-                <pre>{splitPouBody(pou.body).decl || '（无声明，请在右侧变量表添加）'}</pre>
-                <button className="btn" onClick={() => setInspectorTab('variables')}>编辑变量表</button>
+                <pre>{splitPouBody(pou.body).decl || '（无声明，请在上方声明表添加）'}</pre>
               </div>
             )}
             {pou && pou.language !== 'FBD' && editorView === 'impl' && (
               <StEditor value={splitPouBody(pou.body).impl} errorLine={errorLine}
                         variables={variables.map((v) => v.name)}
+                        onReady={(a) => { editorApi.current = a; }}
                         diagnostics={diags.map((d) => ({ line: d.line, col: d.col, message: d.message, severity: d.severity }))}
                         onChange={(v) => { const p = splitPouBody(pou.body); setPou({ ...pou, body: joinPouBody(p.header, p.decl, v) }); markDirty(); }} />
             )}
@@ -839,12 +906,12 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
         <aside className={`wb-inspector ${collapsed.right ? 'collapsed' : ''}`}>
           {collapsed.right && <button className="wb-rail" title="展开检查器" onClick={() => setCollapsed({ ...collapsed, right: false })}>‹</button>}
           <div className="wb-pane-tabs"><span className="spacer" />
+            <button className={inspectorTab === 'toolbox' ? 'on' : ''} onClick={() => setInspectorTab('toolbox')}>工具箱</button>
             <button className={inspectorTab === 'properties' ? 'on' : ''} onClick={() => setInspectorTab('properties')}>属性</button>
-            <button className={inspectorTab === 'variables' ? 'on' : ''} onClick={() => setInspectorTab('variables')}>变量</button>
             <button className="mini" title="折叠" onClick={() => setCollapsed({ ...collapsed, right: true })}>›</button>
           </div>
           <div className="inspector-scroll">
-            {inspectorTab === 'properties' ? renderProperties() : renderVariables()}
+            {inspectorTab === 'properties' ? renderProperties() : renderToolbox()}
           </div>
         </aside>
       </div>
