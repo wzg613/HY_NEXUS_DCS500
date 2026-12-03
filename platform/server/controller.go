@@ -409,6 +409,7 @@ func (a *API) downloadTask(w http.ResponseWriter, r *http.Request) {
 	cfg, _ := json.Marshal(map[string]any{"name": task.Name, "periodMs": task.IntervalMs,
 		"priority": task.Priority, "watchdogMs": task.IntervalMs * 2, "enabled": task.Enabled})
 	if b, status, err := ctrlPut("/ctrl/tasks/"+taskID, cfg); err != nil || status != 200 {
+		a.store.LogEvent(projectID, "task-download", "error", "config failed: "+string(b))
 		writeErr(w, 400, "E_TASK", string(b))
 		return
 	}
