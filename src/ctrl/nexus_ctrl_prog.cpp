@@ -2,6 +2,7 @@
 // 可选 --modbus-port 1502 时，本进程同时提供 Modbus 从站并按绑定执行活动程序。
 // 令牌取 NEXUS_CTRL_TOKEN（空 = 不校验，仅限本机调试）。
 #include "program_http.h"
+#include "task_runtime.h"
 #include "program_store.h"
 #include "io_image.h"
 #include "modbus_slave.h"
@@ -84,9 +85,15 @@ int main(int argc, char** argv) {
   if (!store.RestoreMasks()) {
     std::fprintf(stderr, "restore retain masks failed\n");
   }
+  nexus::ctrl::TaskRuntime tasks;
+  const char* taskEnv = std::getenv("NEXUS_TASK_FILE");
+  const std::string taskFile = taskEnv != nullptr ? taskEnv : "/var/lib/nexus/programs/tasks.txt";
+  std::string terr;
+  if (!tasks.Load(taskFile, &terr)) std::fprintf(stderr, "tasks load: %s\n", terr.c_str());
   nexus::ctrl::DebugState debug;
   nexus::ctrl::ProgramHttpServer server(&store);
   server.SetDebugState(&debug);
+  server.SetTaskRuntime(&tasks, taskFile);
   server.SetToken(token);
   if (!server.Start(port, &err)) {
     std::fprintf(stderr, "start: %s\n", err.c_str());

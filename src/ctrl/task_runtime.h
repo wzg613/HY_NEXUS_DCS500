@@ -36,6 +36,7 @@ struct TaskInfo {
 class TaskRuntime {
  public:
   bool AddTask(const TaskConfig& cfg, std::string* error = nullptr);
+  bool UpdateTask(const TaskConfig& cfg, std::string* error = nullptr);
   bool RemoveTask(const std::string& id);
   bool SetEnabled(const std::string& id, bool enabled);
   bool SetPaused(const std::string& id, bool paused);
@@ -52,6 +53,8 @@ class TaskRuntime {
                 std::string* error = nullptr);
 
   std::uint64_t NextDueMs() const;
+  bool Save(const std::string& path, std::string* error = nullptr) const;
+  bool Load(const std::string& path, std::string* error = nullptr);
 
  private:
   TaskInfo* Mutable(const std::string& id);

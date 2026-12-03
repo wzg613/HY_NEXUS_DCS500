@@ -1,6 +1,9 @@
 #include "task_runtime.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <cerrno>
+#include <cstring>
 
 namespace nexus {
 namespace ctrl {
@@ -115,6 +118,55 @@ TaskInfo* TaskRuntime::Mutable(const std::string& id) {
     if (t.config.id == id) return &t;
   }
   return nullptr;
+}
+
+bool TaskRuntime::UpdateTask(const TaskConfig& cfg, std::string* error) {
+  TaskInfo* t = Mutable(cfg.id);
+  if (t == nullptr) {
+    if (error != nullptr) *error = "E_TASK: unknown task";
+    return false;
+  }
+  if (cfg.periodMs < 10 || cfg.priority > 31) {
+    if (error != nullptr) *error = "E_TASK: period/priority invalid";
+    return false;
+  }
+  t->config = cfg;
+  t->config.name = cfg.name.empty() ? cfg.id : cfg.name;
+  return true;
+}
+
+bool TaskRuntime::Save(const std::string& path, std::string* error) const {
+  const std::string tmp = path + ".tmp";
+  FILE* f = std::fopen(tmp.c_str(), "wb");
+  if (f == nullptr) {
+    if (error != nullptr) *error = std::string("E_TASK: open ") + tmp + ": " + std::strerror(errno);
+    return false;
+  }
+  for (const auto& t : tasks_) {
+    std::fprintf(f, "%s|%s|%u|%u|%u|%d\n", t.config.id.c_str(), t.config.name.c_str(),
+                 t.config.periodMs, t.config.priority, t.config.watchdogMs,
+                 t.config.enabled ? 1 : 0);
+  }
+  std::fclose(f);
+  return std::rename(tmp.c_str(), path.c_str()) == 0;
+}
+
+bool TaskRuntime::Load(const std::string& path, std::string* error) {
+  FILE* f = std::fopen(path.c_str(), "rb");
+  if (f == nullptr) return errno == ENOENT;
+  tasks_.clear();
+  char id[128], name[128];
+  unsigned period = 0, priority = 0, watchdog = 0;
+  int enabled = 1;
+  while (std::fscanf(f, "%127[^|]|%127[^|]|%u|%u|%u|%d\n", id, name, &period, &priority,
+                     &watchdog, &enabled) == 6) {
+    TaskConfig cfg;
+    cfg.id = id; cfg.name = name; cfg.periodMs = period; cfg.priority = priority;
+    cfg.watchdogMs = watchdog; cfg.enabled = enabled != 0;
+    TaskInfo info; info.config = cfg; tasks_.push_back(info);
+  }
+  std::fclose(f);
+  return true;
 }
 
 }  // namespace ctrl

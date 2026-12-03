@@ -12,6 +12,7 @@
 // 单线程顺序处理即可，不引入第三方网络库。
 
 #include "program_store.h"
+#include "task_runtime.h"
 
 #include <atomic>
 #include <cstdint>
@@ -42,6 +43,7 @@ class ProgramHttpServer {
 
   void SetToken(std::string token) { token_ = std::move(token); }
   void SetDebugState(DebugState* debug) { debug_ = debug; }
+  void SetTaskRuntime(TaskRuntime* tasks, std::string taskFile) { tasks_ = tasks; taskFile_ = std::move(taskFile); }
 
   bool Start(std::uint16_t port, std::string* error);
   void Stop();
@@ -57,6 +59,8 @@ class ProgramHttpServer {
 
   ProgramStore* store_ = nullptr;
   DebugState* debug_ = nullptr;
+  TaskRuntime* tasks_ = nullptr;
+  std::string taskFile_;
   std::string token_;
   int listenFd_ = -1;
   std::uint16_t port_ = 0;

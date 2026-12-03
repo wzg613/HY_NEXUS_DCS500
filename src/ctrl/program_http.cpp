@@ -140,6 +140,66 @@ HttpReply ProgramHttpServer::Handle(const std::string& method, const std::string
   }
 
 
+  if (method == "GET" && path == "/ctrl/tasks") {
+    std::ostringstream os;
+    os << "{\"tasks\":[";
+    if (tasks_ != nullptr) {
+      const auto list = tasks_->List();
+      for (std::size_t i = 0; i < list.size(); ++i) {
+        if (i) os << ',';
+        const auto& t = list[i];
+        os << "{\"id\":\"" << t.config.id << "\",\"name\":\"" << t.config.name
+           << "\",\"periodMs\":" << t.config.periodMs << ",\"priority\":" << t.config.priority
+           << ",\"watchdogMs\":" << t.config.watchdogMs
+           << ",\"enabled\":" << (t.config.enabled ? "true" : "false")
+           << ",\"paused\":" << (t.paused ? "true" : "false")
+           << ",\"fault\":" << (t.fault ? "true" : "false")
+           << ",\"executions\":" << t.executions << ",\"overruns\":" << t.overruns
+           << ",\"nextDueMs\":" << t.nextDueMs << '}';
+      }
+    }
+    os << "]}";
+    r.status = 200; r.body = os.str(); return r;
+  }
+
+  if (method == "PUT" && path.rfind("/ctrl/tasks/", 0) == 0) {
+    if (tasks_ == nullptr) { r.status = 503; r.body = JsonError("E_TASK", "tasks not ready"); return r; }
+    const std::string id = path.substr(12);
+    TaskConfig cfg;
+    cfg.id = id;
+    std::string name;
+    double period = 0, priority = 10, watchdog = 0;
+    bool enabled = true;
+    JsonString(body, "name", &name);
+    if (!JsonNumber(body, "periodMs", &period) || period < 10) {
+      r.status = 400; r.body = JsonError("E_TASK", "periodMs required"); return r;
+    }
+    JsonNumber(body, "priority", &priority);
+    JsonNumber(body, "watchdogMs", &watchdog);
+    JsonBool(body, "enabled", &enabled);
+    cfg.name = name;
+    cfg.periodMs = static_cast<std::uint32_t>(period);
+    cfg.priority = static_cast<std::uint32_t>(priority);
+    cfg.watchdogMs = static_cast<std::uint32_t>(watchdog);
+    cfg.enabled = enabled;
+    std::string err;
+    const bool exists = tasks_->Find(id) != nullptr;
+    const bool ok = exists ? tasks_->UpdateTask(cfg, &err) : tasks_->AddTask(cfg, &err);
+    if (ok && !taskFile_.empty()) tasks_->Save(taskFile_);
+    r.status = ok ? 200 : 400;
+    r.body = ok ? "{\"ok\":true}" : JsonError("E_TASK", err);
+    return r;
+  }
+
+  if (method == "DELETE" && path.rfind("/ctrl/tasks/", 0) == 0) {
+    if (tasks_ == nullptr) { r.status = 503; r.body = JsonError("E_TASK", "tasks not ready"); return r; }
+    const bool ok = tasks_->RemoveTask(path.substr(12));
+    if (ok && !taskFile_.empty()) tasks_->Save(taskFile_);
+    r.status = ok ? 200 : 404;
+    r.body = ok ? "{\"ok\":true}" : JsonError("E_TASK", "unknown task");
+    return r;
+  }
+
   if (method == "GET" && path == "/ctrl/program/debug") {
     std::ostringstream os;
     Program* p = store_->Current();
