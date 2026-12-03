@@ -52,6 +52,7 @@ type Variable struct {
 	Scope     string `json:"scope"`
 	Init      string `json:"init,omitempty"`
 	Retain    bool   `json:"retain"`
+	Constant  bool   `json:"constant"`
 	Comment   string `json:"comment,omitempty"`
 	Binding   string `json:"binding,omitempty"`
 	Target    string `json:"target,omitempty"`

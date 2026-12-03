@@ -182,7 +182,7 @@ func (a *Acquirer) PointValue(deviceID, pointID string) (AcqValue, bool) {
 }
 
 func (s *Store) ListAllVariables() ([]Variable, error) {
-	rows, err := s.db.Query(`SELECT id,project_id,COALESCE(pou_id,''),name,type,scope,COALESCE(init,''),retain,COALESCE(comment,''),COALESCE(binding,''),COALESCE(target,'') FROM variables`)
+	rows, err := s.db.Query(`SELECT id,project_id,COALESCE(pou_id,''),name,type,scope,COALESCE(init,''),retain,COALESCE(comment,''),COALESCE(binding,''),COALESCE(target,''),constant FROM variables`)
 	if err != nil {
 		return nil, err
 	}
@@ -190,11 +190,12 @@ func (s *Store) ListAllVariables() ([]Variable, error) {
 	out := []Variable{}
 	for rows.Next() {
 		var v Variable
-		var retain int
-		if err := rows.Scan(&v.ID, &v.ProjectID, &v.PouID, &v.Name, &v.Type, &v.Scope, &v.Init, &retain, &v.Comment, &v.Binding, &v.Target); err != nil {
+		var retain, cst int
+		if err := rows.Scan(&v.ID, &v.ProjectID, &v.PouID, &v.Name, &v.Type, &v.Scope, &v.Init, &retain, &v.Comment, &v.Binding, &v.Target, &cst); err != nil {
 			return nil, err
 		}
 		v.Retain = retain != 0
+		v.Constant = cst != 0
 		out = append(out, v)
 	}
 	return out, rows.Err()

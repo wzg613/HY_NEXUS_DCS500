@@ -149,8 +149,8 @@ func (s *Store) UpdateVariables(pouID string, vars []Variable) (Pou, []Variable,
 	}
 	if len(vars) > 0 {
 		for _, v := range vars {
-			_, _ = s.db.Exec(`UPDATE variables SET init=?, retain=?, comment=?, binding=?, target=? WHERE pou_id=? AND name=?`,
-				v.Init, boolInt(v.Retain), v.Comment, v.Binding, v.Target, p.ID, v.Name)
+			_, _ = s.db.Exec(`UPDATE variables SET init=?, retain=?, constant=?, comment=?, binding=?, target=? WHERE pou_id=? AND name=?`,
+				v.Init, boolInt(v.Retain), boolInt(v.Constant), v.Comment, v.Binding, v.Target, p.ID, v.Name)
 		}
 	}
 	list, err := s.ListVariables(p.ID)

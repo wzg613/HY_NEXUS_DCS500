@@ -378,3 +378,11 @@ login/workbench E2E PASS
 - POU/任务/标签移除右侧类型徽标，减少截断；
 - 左栏默认宽度 280；
 - 截图：`engineering-codesys-layout.png`。
+
+### 工具箱拖拽与常量列
+
+- 工具箱条目支持拖拽到编辑区：
+  - ST：拖入 Monaco 光标处插入片段；
+  - FBD：拖入画布添加功能块；
+- 声明表新增「常量」列，变量模型/API 持久化 `constant`；
+- 后端单测覆盖常量持久化。

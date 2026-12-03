@@ -42,6 +42,7 @@ func (s *Store) migrate() error {
 	_, _ = s.db.Exec(`ALTER TABLE devices ADD COLUMN word_order TEXT NOT NULL DEFAULT 'AB'`)
 	_, _ = s.db.Exec(`ALTER TABLE libraries ADD COLUMN visibility TEXT NOT NULL DEFAULT 'PUBLIC'`)
 	_, _ = s.db.Exec(`ALTER TABLE pous ADD COLUMN instance_of TEXT NOT NULL DEFAULT ''`)
+	_, _ = s.db.Exec(`ALTER TABLE variables ADD COLUMN constant INTEGER NOT NULL DEFAULT 0`)
 	var n int
 	_ = s.db.QueryRow(`SELECT COUNT(*) FROM schema_version`).Scan(&n)
 	if n == 0 {

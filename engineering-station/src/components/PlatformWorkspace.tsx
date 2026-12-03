@@ -490,7 +490,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
         {variables.length === 0 && <div className="empty">无变量</div>}
         <div className="table-scroll">
           <table className="table var-table">
-            <thead><tr><th>类别</th><th>名称</th><th>地址/绑定</th><th>数据类型</th><th>初值</th><th>保持</th><th>注释</th><th>目标</th><th>值</th><th /></tr></thead>
+            <thead><tr><th>类别</th><th>名称</th><th>地址/绑定</th><th>数据类型</th><th>初值</th><th>保持</th><th>常量</th><th>注释</th><th>目标</th><th>值</th><th /></tr></thead>
             <tbody>
               {variables.map((v, i) => (
                 <tr key={v.id}>
@@ -519,6 +519,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
                   </td>
                   <td><input className="input" value={v.init ?? ''} onChange={(e) => patchVar(i, { init: e.target.value })} /></td>
                   <td><input type="checkbox" checked={!!v.retain} onChange={(e) => patchVar(i, { retain: e.target.checked })} /></td>
+                  <td><input type="checkbox" checked={!!v.constant} onChange={(e) => patchVar(i, { constant: e.target.checked })} /></td>
                   <td><input className="input" value={v.comment ?? ''} onChange={(e) => patchVar(i, { comment: e.target.value })} /></td>
                   <td>
                     <select className="input" value={v.target ?? ''} disabled={v.scope !== 'VAR_INPUT'}
@@ -550,28 +551,30 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
 
   function renderToolbox() {
     const q = toolboxQuery.trim().toLowerCase();
-    type Item = { label: string; run: () => void };
+    type Item = { label: string; run: () => void; drag?: string };
     let groups: { title: string; items: Item[] }[];
+    const fbdItem = (t: string): Item => ({ label: t, drag: t, run: () => fbdApi.current?.addBlock(t) });
+    const stItem = (label: string, code: string): Item => ({ label, drag: code, run: () => editorApi.current?.insert(code) });
     if (pou?.language === 'FBD') {
       groups = [
-        { title: '位逻辑', items: ['AND', 'OR', 'XOR', 'NAND', 'NOT'].map((t) => ({ label: t, run: () => fbdApi.current?.addBlock(t) })) },
-        { title: '比较', items: ['GT', 'LT', 'EQ'].map((t) => ({ label: t, run: () => fbdApi.current?.addBlock(t) })) },
-        { title: '运算', items: ['ADD', 'SUB', 'MUL', 'DIV'].map((t) => ({ label: t, run: () => fbdApi.current?.addBlock(t) })) },
-        { title: '定时/计数', items: ['TON', 'TOF', 'CTU', 'R_TRIG'].map((t) => ({ label: t, run: () => fbdApi.current?.addBlock(t) })) },
+        { title: '位逻辑', items: ['AND', 'OR', 'XOR', 'NAND', 'NOT'].map(fbdItem) },
+        { title: '比较', items: ['GT', 'LT', 'EQ'].map(fbdItem) },
+        { title: '运算', items: ['ADD', 'SUB', 'MUL', 'DIV'].map(fbdItem) },
+        { title: '定时/计数', items: ['TON', 'TOF', 'CTU', 'R_TRIG'].map(fbdItem) },
         { title: '变量', items: [{ label: '+ 输入变量', run: () => fbdApi.current?.addVar('input') }, { label: '+ 输出变量', run: () => fbdApi.current?.addVar('output') }] },
       ];
     } else {
       groups = [
         { title: '基本指令', items: [
-          { label: 'IF … END_IF', run: () => editorApi.current?.insert('IF  THEN\n  \nEND_IF;\n') },
-          { label: 'FOR … END_FOR', run: () => editorApi.current?.insert('FOR i := 0 TO 9 DO\n  \nEND_FOR;\n') },
-          { label: 'WHILE … END_WHILE', run: () => editorApi.current?.insert('WHILE  DO\n  \nEND_WHILE;\n') },
-          { label: 'CASE … END_CASE', run: () => editorApi.current?.insert('CASE  OF\n  0: ;\nELSE\n  ;\nEND_CASE;\n') },
-          { label: 'RETURN', run: () => editorApi.current?.insert('RETURN;') },
+          stItem('IF … END_IF', 'IF  THEN\n  \nEND_IF;\n'),
+          stItem('FOR … END_FOR', 'FOR i := 0 TO 9 DO\n  \nEND_FOR;\n'),
+          stItem('WHILE … END_WHILE', 'WHILE  DO\n  \nEND_WHILE;\n'),
+          stItem('CASE … END_CASE', 'CASE  OF\n  0: ;\nELSE\n  ;\nEND_CASE;\n'),
+          stItem('RETURN', 'RETURN;'),
         ]},
-        { title: '位逻辑', items: ['AND', 'OR', 'XOR', 'NOT'].map((x) => ({ label: x, run: () => editorApi.current?.insert(` ${x} `) })) },
-        { title: '运算', items: ['+', '-', '*', '/', 'MOD'].map((x) => ({ label: x, run: () => editorApi.current?.insert(` ${x} `) })) },
-        { title: '功能', items: ['ABS', 'MIN', 'MAX', 'SEL', 'LIMIT'].map((x) => ({ label: x, run: () => editorApi.current?.insert(`${x}()`) })) },
+        { title: '位逻辑', items: ['AND', 'OR', 'XOR', 'NOT'].map((x) => stItem(x, ` ${x} `)) },
+        { title: '运算', items: ['+', '-', '*', '/', 'MOD'].map((x) => stItem(x, ` ${x} `)) },
+        { title: '功能', items: ['ABS', 'MIN', 'MAX', 'SEL', 'LIMIT'].map((x) => stItem(x, `${x}()`)) },
       ];
     }
     groups = groups
@@ -589,7 +592,9 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
                 {closed ? '▸' : '▾'} {g.title}
               </button>
               {!closed && g.items.map((it) => (
-                <button key={it.label} className="tb-item" onClick={it.run}>{it.label}</button>
+                <button key={it.label} className="tb-item" draggable={!!it.drag}
+                        onDragStart={(e) => { if (it.drag) { e.dataTransfer.setData('text/plain', it.drag); e.dataTransfer.effectAllowed = 'copy'; } }}
+                        onClick={it.run}>{it.label}</button>
               ))}
             </div>
           );
@@ -915,7 +920,16 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
               <span className="muted">声明由上方声明表生成</span>
             </div>
           )}
-          <div className="wb-editor">
+          <div className="wb-editor"
+               onDragOver={(e) => { if (pou) e.preventDefault(); }}
+               onDrop={(e) => {
+                 if (!pou) return;
+                 const text = e.dataTransfer.getData('text/plain');
+                 if (!text) return;
+                 e.preventDefault();
+                 if (pou.language === 'FBD') fbdApi.current?.addBlock(text);
+                 else editorApi.current?.insert(text);
+               }}>
             {!pou && <div className="empty">在左侧选择 POU</div>}
             {pou && pou.language === 'FBD' && (
               <FbdEditor

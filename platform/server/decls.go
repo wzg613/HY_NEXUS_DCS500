@@ -28,8 +28,8 @@ func (s *Store) syncDecls(p Pou) error {
 		return err
 	}
 	for _, v := range vars {
-		if _, err := tx.Exec(`INSERT INTO variables(id,project_id,pou_id,name,type,scope,init,retain,comment) VALUES(?,?,?,?,?,?,?,?,?)`,
-			NewID("var"), p.ProjectID, p.ID, v.Name, v.Type, string(v.Scope), "", 0, ""); err != nil {
+		if _, err := tx.Exec(`INSERT INTO variables(id,project_id,pou_id,name,type,scope,init,retain,constant,comment,binding,target) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+			NewID("var"), p.ProjectID, p.ID, v.Name, v.Type, string(v.Scope), "", 0, 0, "", "", ""); err != nil {
 			return err
 		}
 		if err := insertSymbol(tx, p.ProjectID, v.Name, "VAR", v.Type, p.ID); err != nil {
@@ -46,7 +46,7 @@ func insertSymbol(tx *sql.Tx, projectID, name, kind, typ, owner string) error {
 }
 
 func (s *Store) ListVariables(pouID string) ([]Variable, error) {
-	rows, err := s.db.Query(`SELECT id,project_id,COALESCE(pou_id,''),name,type,scope,COALESCE(init,''),retain,COALESCE(comment,''),COALESCE(binding,''),COALESCE(target,'') FROM variables WHERE pou_id=? ORDER BY rowid`, pouID)
+	rows, err := s.db.Query(`SELECT id,project_id,COALESCE(pou_id,''),name,type,scope,COALESCE(init,''),retain,COALESCE(comment,''),COALESCE(binding,''),COALESCE(target,''),constant FROM variables WHERE pou_id=? ORDER BY rowid`, pouID)
 	if err != nil {
 		return nil, err
 	}
@@ -54,11 +54,12 @@ func (s *Store) ListVariables(pouID string) ([]Variable, error) {
 	out := []Variable{}
 	for rows.Next() {
 		var v Variable
-		var retain int
-		if err := rows.Scan(&v.ID, &v.ProjectID, &v.PouID, &v.Name, &v.Type, &v.Scope, &v.Init, &retain, &v.Comment, &v.Binding, &v.Target); err != nil {
+		var retain, cst int
+		if err := rows.Scan(&v.ID, &v.ProjectID, &v.PouID, &v.Name, &v.Type, &v.Scope, &v.Init, &retain, &v.Comment, &v.Binding, &v.Target, &cst); err != nil {
 			return nil, err
 		}
 		v.Retain = retain != 0
+		v.Constant = cst != 0
 		out = append(out, v)
 	}
 	return out, rows.Err()

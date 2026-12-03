@@ -194,7 +194,7 @@ export class PlatformApi {
 export interface PlatformVariable {
   id: string; projectId: string; pouId?: string;
   name: string; type: string; scope: string;
-  init?: string; retain: boolean; comment?: string; binding?: string; target?: string;
+  init?: string; retain: boolean; constant?: boolean; comment?: string; binding?: string; target?: string;
 }
 
 export interface PlatformSymbol {
