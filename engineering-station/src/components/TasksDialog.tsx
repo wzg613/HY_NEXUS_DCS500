@@ -7,6 +7,7 @@ export default function TasksDialog(props: { project: PlatformProject; pous: Pla
   const [tasks, setTasks] = useState<PlatformTask[]>([]);
   const [error, setError] = useState('');
   const [status, setStatus] = useState<Record<string, { executions: number; overruns: number; paused: boolean; fault: boolean }>>({});
+  const [lineMap, setLineMap] = useState<Record<string, number[]>>({});
 
   async function load() { try { setTasks((await api.listTasks(props.project.id)).tasks ?? []); } catch (e) { setError((e as Error).message); } }
   useEffect(() => {
@@ -77,10 +78,17 @@ export default function TasksDialog(props: { project: PlatformProject; pous: Pla
                 <td><input type="checkbox" checked={t.enabled} onChange={(e) => patch(t.id, { enabled: e.target.checked })} /></td>
                 <td className="muted">{status[t.id] ? `执行 ${status[t.id].executions} / 超时 ${status[t.id].overruns}${status[t.id].paused ? ' / 暂停' : ''}${status[t.id].fault ? ' / 故障' : ''}` : '-'}</td>
                 <td>
-                  <button className="mini" title="下载到任务" onClick={async () => { try { await api.downloadTask(props.project.id, t.id); await save(t); } catch (e) { setError((e as Error).message); } }}>下载</button>
+                  <button className="mini" title="下载到任务" onClick={async () => { try { const r = await api.downloadTask(props.project.id, t.id); setLineMap((m) => ({ ...m, [t.id]: r.lines ?? [] })); await save(t); } catch (e) { setError((e as Error).message); } }}>下载</button>
                   <button className="mini" title="暂停任务" onClick={async () => { try { await api.taskDebugAction(t.id, 'pause'); } catch (e) { setError((e as Error).message); } }}>暂停</button>
                   <button className="mini" title="继续任务" onClick={async () => { try { await api.taskDebugAction(t.id, 'resume'); } catch (e) { setError((e as Error).message); } }}>继续</button>
                   <button className="mini" title="单步任务" onClick={async () => { try { await api.taskDebugAction(t.id, 'step'); } catch (e) { setError((e as Error).message); } }}>单步</button>
+                  <button className="mini" title="按源码行设断点" onClick={async () => {
+                    const line = Number(window.prompt('断点源码行', ''));
+                    if (!Number.isFinite(line)) return;
+                    const pc = (lineMap[t.id] ?? []).indexOf(line);
+                    if (pc < 0) { setError(`任务 ${t.name} 没有第 ${line} 行对应的指令，请先下载`); return; }
+                    try { await api.taskBreakpoint(t.id, pc, true); } catch (e) { setError((e as Error).message); }
+                  }}>断点</button>
                   <button className="mini" title="保存" onClick={() => save(t)}>✓</button>
                   <button className="mini" title="删除" onClick={() => remove(t)}>×</button>
                 </td>

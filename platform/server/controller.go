@@ -335,12 +335,19 @@ func (a *API) downloadTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var pkg []byte
+	var lines []int
 	for _, res := range results {
 		if res.Pou != nil && res.Pou.Kind == "PROGRAM" && res.Pou.Name == target.Name {
 			pkg, err = nscEmit(res)
 			if err != nil {
 				writeErr(w, 400, "E_NSC", err.Error())
 				return
+			}
+			if res.IR != nil {
+				lines = make([]int, len(res.IR.Instrs))
+				for i, ins := range res.IR.Instrs {
+					lines[i] = ins.Line
+				}
 			}
 			break
 		}
@@ -386,7 +393,7 @@ func (a *API) downloadTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.store.LogEvent(projectID, "task-download", "info", "task="+taskID+" pou="+target.Name)
-	writeJSON(w, 200, map[string]any{"ok": true, "task": taskID, "pou": target.Name, "inputs": len(ins), "outputs": len(outs)})
+	writeJSON(w, 200, map[string]any{"ok": true, "task": taskID, "pou": target.Name, "inputs": len(ins), "outputs": len(outs), "lines": lines})
 }
 
 func (a *API) controllerTasksProxy(w http.ResponseWriter, r *http.Request) {

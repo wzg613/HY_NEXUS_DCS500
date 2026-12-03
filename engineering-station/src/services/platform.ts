@@ -186,11 +186,14 @@ export class PlatformApi {
   taskStatus() {
     return this.req<{ tasks: { id: string; name: string; periodMs: number; priority: number; enabled: boolean; paused: boolean; fault: boolean; executions: number; overruns: number; nextDueMs: number }[] }>(`/ctrl/tasks`);
   }
+  taskBreakpoint(taskId: string, pc: number, enabled: boolean) {
+    return this.req<{ ok: boolean }>(`/ctrl/tasks/${taskId}/debug`, { method: 'POST', body: JSON.stringify({ action: 'break', pc, enabled }) });
+  }
   taskDebugAction(taskId: string, action: 'pause' | 'resume' | 'step') {
     return this.req<{ ok: boolean }>(`/ctrl/tasks/${taskId}/debug`, { method: 'POST', body: JSON.stringify({ action }) });
   }
   downloadTask(projectId: string, taskId: string) {
-    return this.req<{ ok: boolean; task: string; pou: string; inputs: number; outputs: number }>(`/projects/${projectId}/tasks/${taskId}/download`, { method: 'POST', body: '{}' });
+    return this.req<{ ok: boolean; task: string; pou: string; inputs: number; outputs: number; lines?: number[] }>(`/projects/${projectId}/tasks/${taskId}/download`, { method: 'POST', body: '{}' });
   }
   listTasks(projectId: string) { return this.req<{ tasks: PlatformTask[] }>(`/projects/${projectId}/tasks`); }
   createTask(projectId: string, t: Partial<PlatformTask>) {
