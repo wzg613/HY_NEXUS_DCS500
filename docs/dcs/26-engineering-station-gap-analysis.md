@@ -458,3 +458,9 @@ login/workbench E2E PASS
 - 数组 `a[i]` 展开为 `a_0..a_n`，无需 VM 索引指令；
 - 非常量边界报 `E_FOR`；
 - 单测：FOR 写数组 3 次；API `ArrLoop` IR=6。
+
+### Phase 3 监视表写值/强制
+
+- 监视表对 `dev:device:point` 绑定变量提供写值/强制/取消；
+- 复用设备点写/强制 API；
+- 内部变量仍只读，等待控制器变量协议。

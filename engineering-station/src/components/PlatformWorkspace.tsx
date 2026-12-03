@@ -36,6 +36,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [refSymbol, setRefSymbol] = useState('');
   const [watch, setWatch] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('wb.watch') ?? '[]'); } catch { return []; } });
   const [watchAdd, setWatchAdd] = useState('');
+  const [watchVals, setWatchVals] = useState<Record<string, string>>({});
   const [msgIndex, setMsgIndex] = useState(0);
   const [io, setIo] = useState<IoSnapshot | null>(null);
   const [online, setOnline] = useState<Record<string, { value: number; quality: string }>>({});
@@ -703,19 +704,33 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
             <button className="btn" disabled={!watchAdd} onClick={() => { if (watchAdd && !watch.includes(watchAdd)) setWatch([...watch, watchAdd]); setWatchAdd(''); }}>添加到监视</button>
           </div>
           <table className="table">
-            <thead><tr><th>名称</th><th>类型</th><th>位置</th><th>值</th><th>质量</th><th /></tr></thead>
+            <thead><tr><th>名称</th><th>类型</th><th>位置</th><th>值</th><th>质量</th><th>写值/强制</th><th /></tr></thead>
             <tbody>
               {watch.map((n) => {
                 const v = variables.find((x) => x.name === n);
                 const o = online[n];
+                const parts = (v?.binding ?? '').split(':');
+                const writable = parts.length === 3 && parts[0] === 'dev';
+                const wv = () => Number(watchVals[n]);
                 return (
                   <tr key={n}><td>{n}</td><td>{v?.type ?? '-'}</td><td>{v?.binding || '内部'}</td>
                     <td className="num">{o?.quality === 'good' ? o.value.toFixed(3) : '-'}</td>
                     <td>{o?.quality ?? '未绑定'}</td>
+                    <td>
+                      {writable ? (
+                        <>
+                          <input className="input" style={{ width: 64 }} value={watchVals[n] ?? ''}
+                                 onChange={(e) => setWatchVals((m) => ({ ...m, [n]: e.target.value }))} />
+                          <button className="mini" onClick={async () => { try { await api.writePoint(parts[1], parts[2], wv()); setMsg(`写入 ${n}`); } catch (e) { setError((e as Error).message); } }}>写</button>
+                          <button className="mini" onClick={async () => { try { await api.forcePoint(parts[1], parts[2], wv()); setMsg(`强制 ${n}`); } catch (e) { setError((e as Error).message); } }}>强制</button>
+                          <button className="mini" onClick={async () => { try { await api.unforcePoint(parts[1], parts[2]); setMsg(`取消强制 ${n}`); } catch (e) { setError((e as Error).message); } }}>取消</button>
+                        </>
+                      ) : <span className="muted">需 IO 绑定</span>}
+                    </td>
                     <td><button className="mini" onClick={() => setWatch(watch.filter((x) => x !== n))}>×</button></td></tr>
                 );
               })}
-              {watch.length === 0 && <tr><td colSpan={6} className="empty">监视表为空</td></tr>}
+              {watch.length === 0 && <tr><td colSpan={7} className="empty">监视表为空</td></tr>}
             </tbody>
           </table>
         </div>
