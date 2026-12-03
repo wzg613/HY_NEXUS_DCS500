@@ -85,6 +85,7 @@ export class PlatformApi {
   createModule(deviceId: string, m: Partial<DeviceModule>) {
     return this.req<DeviceModule>(`/devices/${deviceId}/modules`, { method: 'POST', body: JSON.stringify(m) });
   }
+  updateModule(id: string, m: Partial<DeviceModule>) { return this.req<DeviceModule>(`/device-modules/${id}`, { method: 'PUT', body: JSON.stringify(m) }); }
   deleteModule(id: string) { return this.req<{ ok: boolean }>(`/device-modules/${id}`, { method: 'DELETE' }); }
   listPoints(deviceId: string) { return this.req<{ points: DevicePoint[] }>(`/devices/${deviceId}/points`); }
   createPoint(deviceId: string, p: Partial<DevicePoint>) {

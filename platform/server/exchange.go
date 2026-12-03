@@ -10,15 +10,16 @@ import (
 var errBadProject = errors.New("project name required")
 
 type ProjectExport struct {
-	Schema    string        `json:"schema"`
-	Project   Project       `json:"project"`
-	Pous      []Pou         `json:"pous"`
-	Variables []Variable    `json:"variables"`
-	Devices   []Device      `json:"devices"`
-	Points    []DevicePoint `json:"devicePoints"`
-	Forces    []ForceRecord `json:"forces,omitempty"`
-	Tasks     []Task        `json:"tasks,omitempty"`
-	Tags      []GlobalTag   `json:"tags,omitempty"`
+	Schema    string         `json:"schema"`
+	Project   Project        `json:"project"`
+	Pous      []Pou          `json:"pous"`
+	Variables []Variable     `json:"variables"`
+	Devices   []Device       `json:"devices"`
+	Points    []DevicePoint  `json:"devicePoints"`
+	Modules   []DeviceModule `json:"modules,omitempty"`
+	Forces    []ForceRecord  `json:"forces,omitempty"`
+	Tasks     []Task         `json:"tasks,omitempty"`
+	Tags      []GlobalTag    `json:"tags,omitempty"`
 }
 
 type ForceRecord struct {
@@ -62,6 +63,7 @@ func (a *API) importProjectData(in ProjectExport) (Project, error) {
 }
 
 func (a *API) importInto(p Project, in ProjectExport, preserveIDs bool) (Project, error) {
+	_, _ = a.store.db.Exec(`DELETE FROM device_modules WHERE device_id IN (SELECT id FROM devices WHERE project_id=?)`, p.ID)
 	_, _ = a.store.db.Exec(`DELETE FROM device_points WHERE device_id IN (SELECT id FROM devices WHERE project_id=?)`, p.ID)
 	_, _ = a.store.db.Exec(`DELETE FROM devices WHERE project_id=?`, p.ID)
 	_, _ = a.store.db.Exec(`DELETE FROM variables WHERE project_id=?`, p.ID)
@@ -90,6 +92,17 @@ func (a *API) importInto(p Project, in ProjectExport, preserveIDs bool) (Project
 			return p, err
 		}
 		devMap[d.ID] = created.ID
+	}
+	for _, m := range in.Modules {
+		nd := devMap[m.DeviceID]
+		if nd == "" {
+			continue
+		}
+		m.ID = ""
+		m.DeviceID = nd
+		if _, err := a.store.CreateModule(m); err != nil {
+			return p, err
+		}
 	}
 	for _, pt := range in.Points {
 		nd := devMap[pt.DeviceID]

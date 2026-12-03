@@ -63,9 +63,12 @@ func (a *API) buildExport(projectID string) (ProjectExport, error) {
 	}
 	devices, _ := a.store.ListDevices(projectID)
 	points := []DevicePoint{}
+	modules := []DeviceModule{}
 	for _, d := range devices {
 		list, _ := a.store.ListPoints(d.ID)
 		points = append(points, list...)
+		ml, _ := a.store.ListModules(d.ID)
+		modules = append(modules, ml...)
 	}
 	forces := []ForceRecord{}
 	for _, f := range a.store.projectForces(projectID) {
@@ -73,7 +76,7 @@ func (a *API) buildExport(projectID string) (ProjectExport, error) {
 	}
 	tasks, _ := a.store.ListTasks(projectID)
 	tags, _ := a.store.ListTags(projectID)
-	return ProjectExport{Schema: "nexus.dcs.platform/1", Project: p, Pous: pous, Variables: vars, Devices: devices, Points: points, Forces: forces, Tasks: tasks, Tags: tags}, nil
+	return ProjectExport{Schema: "nexus.dcs.platform/1", Project: p, Pous: pous, Variables: vars, Devices: devices, Points: points, Forces: forces, Tasks: tasks, Tags: tags, Modules: modules}, nil
 }
 
 func (a *API) saveVersion(w http.ResponseWriter, r *http.Request) {
