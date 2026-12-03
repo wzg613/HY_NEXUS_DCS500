@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ReactFlow, {
   Background, Controls, Edge, Handle, Node, Position, addEdge,
   useEdgesState, useNodesState, Connection, NodeProps,
@@ -70,6 +70,8 @@ export default function FbdEditor(props: {
   onGenerate: (doc: FbdDoc) => void;
   onDownload: (doc: FbdDoc) => void;
   busy: boolean;
+  palette?: boolean;
+  onReady?: (api: { addBlock: (type: string) => void; addVar: (dir: 'input' | 'output') => void }) => void;
 }) {
   const initial = useMemo(() => toFlow(props.value), [props.value.id]);
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowData>(initial.nodes);
@@ -152,6 +154,8 @@ export default function FbdEditor(props: {
     setNodes(next); commit(next, edges);
   }
 
+  useEffect(() => { props.onReady?.({ addBlock, addVar }); });
+
   const selNode = nodes.find((n) => n.id === selected);
 
   return (
@@ -166,7 +170,7 @@ export default function FbdEditor(props: {
         <button className="btn" onClick={undo} title="撤销 (Ctrl+Z)">↶</button>
         <button className="btn" onClick={redo} title="重做 (Ctrl+Y)">↷</button>
         <span className="sep" />
-              {Object.keys(CATALOG).map((t) => <button key={t} className="btn" onClick={() => addBlock(t)}>{t}</button>)}
+              {props.palette !== false && Object.keys(CATALOG).map((t) => <button key={t} className="btn" onClick={() => addBlock(t)}>{t}</button>)}
         <span className="sep" />
         <button className="btn" onClick={() => addVar('input')}>+ 输入变量</button>
         <button className="btn" onClick={() => addVar('output')}>+ 输出变量</button>

@@ -362,3 +362,10 @@ login/workbench E2E PASS
 - 截图：`engineering-codesys-layout.png`。
 
 验证：tsc/build PASS；login/platform/workbench E2E 3 passed。
+
+### P0 对齐补充
+
+- 声明表类别列使用短标签 IN/OUT/IN-OUT/VAR；
+- 工具箱分组可折叠，支持搜索过滤；
+- FBD POU：隐藏画布内指令条，右侧工具箱分组（位逻辑/比较/运算/定时计数/变量）直接向画布添加块；
+- E2E 增加工具箱插入断言。

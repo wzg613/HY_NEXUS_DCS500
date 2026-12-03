@@ -66,6 +66,8 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [declH, setDeclH] = useState(() => Number(localStorage.getItem('wb.declH') ?? 220));
   const [declCollapsed, setDeclCollapsed] = useState(() => localStorage.getItem('wb.declCollapsed') === '1');
   const [toolboxQuery, setToolboxQuery] = useState('');
+  const [closedGroups, setClosedGroups] = useState<string[]>([]);
+  const fbdApi = useRef<{ addBlock: (type: string) => void; addVar: (dir: 'input' | 'output') => void } | null>(null);
   const editorApi = useRef<{ insert: (text: string) => void } | null>(null);
   const [leftW, setLeftW] = useState(() => Number(localStorage.getItem('wb.left') ?? 260));
   const [rightW, setRightW] = useState(() => Number(localStorage.getItem('wb.right') ?? 360));
@@ -490,7 +492,10 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
                 <tr key={v.id}>
                   <td>
                     <select className="input" value={v.scope} onChange={(e) => patchVar(i, { scope: e.target.value })}>
-                      {['VAR_INPUT', 'VAR_OUTPUT', 'VAR_IN_OUT', 'VAR'].map((t) => <option key={t}>{t}</option>)}
+                      <option value="VAR_INPUT">IN</option>
+                      <option value="VAR_OUTPUT">OUT</option>
+                      <option value="VAR_IN_OUT">IN/OUT</option>
+                      <option value="VAR">VAR</option>
                     </select>
                   </td>
                   <td><div style={{ display: 'flex', gap: 2 }}><input className="input" value={v.name}
@@ -541,40 +546,50 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
 
   function renderToolbox() {
     const q = toolboxQuery.trim().toLowerCase();
-    const groups: { title: string; items: { label: string; code: string }[] }[] = [
-      { title: '基本指令', items: [
-        { label: 'IF … END_IF', code: 'IF  THEN\n  \nEND_IF;\n' },
-        { label: 'FOR … END_FOR', code: 'FOR i := 0 TO 9 DO\n  \nEND_FOR;\n' },
-        { label: 'WHILE … END_WHILE', code: 'WHILE  DO\n  \nEND_WHILE;\n' },
-        { label: 'CASE … END_CASE', code: 'CASE  OF\n  0: ;\nELSE\n  ;\nEND_CASE;\n' },
-        { label: 'RETURN', code: 'RETURN;' },
-      ]},
-      { title: '位逻辑', items: ['AND', 'OR', 'XOR', 'NOT'].map((x) => ({ label: x, code: ` ${x} ` })) },
-      { title: '运算', items: ['+', '-', '*', '/', 'MOD'].map((x) => ({ label: x, code: ` ${x} ` })) },
-      { title: '功能', items: ['ABS', 'MIN', 'MAX', 'SEL', 'LIMIT'].map((x) => ({ label: x, code: `${x}()` })) },
-    ].map((g) => ({ ...g, items: g.items.filter((it) => !q || it.label.toLowerCase().includes(q)) })).filter((g) => g.items.length > 0);
+    type Item = { label: string; run: () => void };
+    let groups: { title: string; items: Item[] }[];
     if (pou?.language === 'FBD') {
-      return (
-        <div className="toolbox">
-          <div className="muted" style={{ padding: 8 }}>FBD 工具箱在画布内；右侧属性可查看对象。</div>
-        </div>
-      );
+      groups = [
+        { title: '位逻辑', items: ['AND', 'OR', 'XOR', 'NAND', 'NOT'].map((t) => ({ label: t, run: () => fbdApi.current?.addBlock(t) })) },
+        { title: '比较', items: ['GT', 'LT', 'EQ'].map((t) => ({ label: t, run: () => fbdApi.current?.addBlock(t) })) },
+        { title: '运算', items: ['ADD', 'SUB', 'MUL', 'DIV'].map((t) => ({ label: t, run: () => fbdApi.current?.addBlock(t) })) },
+        { title: '定时/计数', items: ['TON', 'TOF', 'CTU', 'R_TRIG'].map((t) => ({ label: t, run: () => fbdApi.current?.addBlock(t) })) },
+        { title: '变量', items: [{ label: '+ 输入变量', run: () => fbdApi.current?.addVar('input') }, { label: '+ 输出变量', run: () => fbdApi.current?.addVar('output') }] },
+      ];
+    } else {
+      groups = [
+        { title: '基本指令', items: [
+          { label: 'IF … END_IF', run: () => editorApi.current?.insert('IF  THEN\n  \nEND_IF;\n') },
+          { label: 'FOR … END_FOR', run: () => editorApi.current?.insert('FOR i := 0 TO 9 DO\n  \nEND_FOR;\n') },
+          { label: 'WHILE … END_WHILE', run: () => editorApi.current?.insert('WHILE  DO\n  \nEND_WHILE;\n') },
+          { label: 'CASE … END_CASE', run: () => editorApi.current?.insert('CASE  OF\n  0: ;\nELSE\n  ;\nEND_CASE;\n') },
+          { label: 'RETURN', run: () => editorApi.current?.insert('RETURN;') },
+        ]},
+        { title: '位逻辑', items: ['AND', 'OR', 'XOR', 'NOT'].map((x) => ({ label: x, run: () => editorApi.current?.insert(` ${x} `) })) },
+        { title: '运算', items: ['+', '-', '*', '/', 'MOD'].map((x) => ({ label: x, run: () => editorApi.current?.insert(` ${x} `) })) },
+        { title: '功能', items: ['ABS', 'MIN', 'MAX', 'SEL', 'LIMIT'].map((x) => ({ label: x, run: () => editorApi.current?.insert(`${x}()`) })) },
+      ];
     }
+    groups = groups
+      .map((g) => ({ ...g, items: g.items.filter((it) => !q || it.label.toLowerCase().includes(q)) }))
+      .filter((g) => g.items.length > 0);
     return (
       <div className="toolbox">
         <input className="input" style={{ margin: 8, width: 'calc(100% - 16px)' }} placeholder="搜索指令…"
                value={toolboxQuery} onChange={(e) => setToolboxQuery(e.target.value)} />
-        {groups.map((g) => (
-          <div key={g.title} className="tb-group">
-            <div className="tb-title">▾ {g.title}</div>
-            {g.items.map((it) => (
-              <button key={it.label} className="tb-item" onClick={() => {
-                if (editorView === 'decl') setEditorView('impl');
-                editorApi.current?.insert(it.code);
-              }}>{it.label}</button>
-            ))}
-          </div>
-        ))}
+        {groups.map((g) => {
+          const closed = closedGroups.includes(g.title);
+          return (
+            <div key={g.title} className="tb-group">
+              <button className="tb-title" onClick={() => setClosedGroups((list) => closed ? list.filter((x) => x !== g.title) : [...list, g.title])}>
+                {closed ? '▸' : '▾'} {g.title}
+              </button>
+              {!closed && g.items.map((it) => (
+                <button key={it.label} className="tb-item" onClick={it.run}>{it.label}</button>
+              ))}
+            </div>
+          );
+        })}
       </div>
     );
   }
@@ -869,6 +884,8 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
               <FbdEditor
                 value={(() => { try { return JSON.parse(pou.body) as FbdDoc; } catch { return blankFbd(pou.name); } })()}
                 busy={busy}
+                palette={false}
+                onReady={(api) => { fbdApi.current = api; }}
                 onChange={(doc) => { setPou({ ...pou, body: JSON.stringify(doc, null, 2) }); markDirty(); }}
                 onGenerate={(doc) => { setPou({ ...pou, body: JSON.stringify(doc, null, 2) }); markDirty(); setMsg('FBD 已更新，请编译'); }}
                 onDownload={() => { /* 平台模式通过下载按钮 */ }}

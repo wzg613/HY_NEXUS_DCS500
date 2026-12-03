@@ -22,6 +22,11 @@ test('工作台：布局/折叠/属性/上下文菜单', async ({ page }) => {
   await page.getByRole('button', { name: '属性', exact: true }).click();
   await expect(page.locator('.props')).toContainText('项目 ID');
 
+  // 工具箱插入
+  await page.getByRole('button', { name: '工具箱', exact: true }).click();
+  await page.getByRole('button', { name: 'IF … END_IF' }).click();
+  await expect(page.locator('.wb-tab .dirty-dot')).toBeVisible();
+
   // 项目符号搜索
   await page.getByRole('button', { name: '搜索' }).click();
   await page.getByPlaceholder('变量 / POU / 标签 / 代码').fill('Start');

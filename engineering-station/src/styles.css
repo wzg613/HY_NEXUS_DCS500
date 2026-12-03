@@ -233,3 +233,6 @@ button { font: inherit; }
 .tb-title { padding: 6px 10px; color: #8b949e; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; }
 .tb-item { display: block; width: calc(100% - 16px); margin: 1px 8px; text-align: left; background: #141b23; border: 1px solid #1f2731; color: #c9d1d9; padding: 5px 8px; border-radius: 3px; cursor: pointer; font-family: ui-monospace, monospace; font-size: 11px; }
 .tb-item:hover { background: #1f6feb33; border-color: #2f81f7; }
+
+.tb-title { display: block; width: 100%; text-align: left; background: transparent; border: 0; cursor: pointer; }
+.decl-pane .var-table td:first-child .input { min-width: 74px; }
