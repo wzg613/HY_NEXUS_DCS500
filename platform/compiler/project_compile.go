@@ -11,7 +11,7 @@ type Source struct {
 // CompileProject 编译带命名空间的工程：库 POU 重命名为 ns__Name，
 // 调用按命名空间重写，避免库之间/库与工程的符号冲突。
 func CompileProject(sources []Source) ([]Result, Diagnostics) {
-	return compileProjectModel(sources, nil, nil)
+	return compileProjectModel(sources, nil, nil, nil)
 }
 
 // InstanceDecl 实例 DB：Name 为实例名，FB 为功能块 POU 名称。
@@ -21,15 +21,19 @@ type InstanceDecl struct {
 }
 
 func CompileProjectWithGlobals(sources []Source, globals []VarDecl) ([]Result, Diagnostics) {
-	return compileProjectModel(sources, globals, nil)
+	return compileProjectModel(sources, globals, nil, nil)
 }
 
 func CompileProjectWithModel(sources []Source, globals []VarDecl, instances []InstanceDecl) ([]Result, Diagnostics) {
-	return compileProjectModel(sources, globals, instances)
+	return compileProjectModel(sources, globals, instances, nil)
 }
 
 // CompileProjectWithGlobals 在工程 POU 中注入全局标签声明。
-func compileProjectModel(sources []Source, globals []VarDecl, instances []InstanceDecl) ([]Result, Diagnostics) {
+func CompileProjectSelected(sources []Source, globals []VarDecl, instances []InstanceDecl, selected map[string]bool) ([]Result, Diagnostics) {
+	return compileProjectModel(sources, globals, instances, selected)
+}
+
+func compileProjectModel(sources []Source, globals []VarDecl, instances []InstanceDecl, selected map[string]bool) ([]Result, Diagnostics) {
 	type parsed struct {
 		ns  string
 		pou *Pou
@@ -105,6 +109,9 @@ func compileProjectModel(sources []Source, globals []VarDecl, instances []Instan
 	}
 	var out []Result
 	for _, p := range ps {
+		if selected != nil && !selected[p.pou.Name] {
+			continue
+		}
 		if p.pou.Kind == Program && !p.ds.HasErrors() {
 			expanded, ed := Expand(p.pou, defs)
 			p.pou = expanded

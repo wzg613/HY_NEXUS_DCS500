@@ -41,10 +41,21 @@ func (a *API) compileProject(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(cached.Body)
 		return
 	}
-	payload, status, code, msg := a.compileProjectPayload(id)
+	var payload map[string]any
+	var status int
+	var code, msg string
+	if force {
+		payload, status, code, msg = a.compileProjectPayload(id)
+	} else {
+		payload, status, code, msg = a.compileProjectIncremental(id)
+	}
 	if payload == nil {
 		writeErr(w, status, code, msg)
 		return
+	}
+	if sel, ok := payload["_selected"].(int); ok {
+		delete(payload, "_selected")
+		w.Header().Set("X-Compile-Selected", fmt.Sprint(sel))
 	}
 	data, err := json.Marshal(payload)
 	if err != nil {

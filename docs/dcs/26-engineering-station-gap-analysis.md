@@ -336,3 +336,14 @@ login/workbench E2E PASS
 - `POST /projects/{id}/compile?force=1` 绕过缓存强制重编；
 - 前端提供「重编 / 强制重编」入口；
 - 单测覆盖 force=1 时缓存 miss。
+
+### Phase 2 补充：按 POU 增量编译
+
+- 编译器新增 `CompileProjectSelected`：解析全工程，但只为选中 POU 生成 IR/包；
+- 服务端维护每 POU 内容签名与结果缓存：
+  - 全局签名（标签/库）变化 → 全量；
+  - 仅变更 POU → 只重编变更 POU；
+  - 自动加入引用变更 POU 的调用者闭包；
+- 响应头 `X-Compile-Selected` 显示本次编译 POU 数；
+- 单测：首次 selected=2，修改 B 后 selected=1；
+- `force=1` 仍强制全量。

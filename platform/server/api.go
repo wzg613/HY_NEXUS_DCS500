@@ -13,10 +13,13 @@ type API struct {
 	started      time.Time
 	compileMu    sync.Mutex
 	compileCache map[string]compileCacheEntry
+	pouCache     map[string]map[string]pouResultDTO
+	pouSig       map[string]map[string]string
+	pouGlobalSig map[string]string
 }
 
 func NewAPI(store *Store) *API {
-	return &API{store: store, acq: NewAcquirer(store), started: time.Now(), compileCache: map[string]compileCacheEntry{}}
+	return &API{store: store, acq: NewAcquirer(store), started: time.Now(), compileCache: map[string]compileCacheEntry{}, pouCache: map[string]map[string]pouResultDTO{}, pouSig: map[string]map[string]string{}, pouGlobalSig: map[string]string{}}
 }
 
 func (a *API) Handler() http.Handler {
