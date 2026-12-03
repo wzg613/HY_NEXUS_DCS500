@@ -77,7 +77,11 @@ func (a *API) compileProjectPayload(projectID string) (map[string]any, int, stri
 		if p.Kind == "INSTANCE_DB" {
 			continue
 		}
-		srcs = append(srcs, compiler.Source{Body: p.Body})
+		src, err := pouSource(p)
+		if err != nil {
+			return nil, 400, "E_FBD", err.Error()
+		}
+		srcs = append(srcs, compiler.Source{Body: src})
 	}
 	results, diags := compiler.CompileProjectWithModel(srcs, a.globalVars(projectID), a.instanceDecls(projectID))
 	out := make([]pouResultDTO, 0, len(results))
@@ -179,4 +183,15 @@ func (a *API) instanceDecls(projectID string) []compiler.InstanceDecl {
 		}
 	}
 	return out
+}
+
+func pouSource(p Pou) (string, error) {
+	if p.Language == "FBD" {
+		st, _, err := FbdToST([]byte(p.Body))
+		if err != nil {
+			return "", err
+		}
+		return st, nil
+	}
+	return p.Body, nil
 }

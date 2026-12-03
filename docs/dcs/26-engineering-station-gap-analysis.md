@@ -321,3 +321,12 @@ login/workbench E2E PASS
 - 任一内容变化即 miss 并重编；
 - 单测覆盖 miss→hit→内容变更→miss。
 - 说明：这是**工程级结果缓存**，不是按 POU 的局部重编；编译器仍一次解析全工程。
+
+### Phase 2 补充：FBD/ST 一致性
+
+- 将既有 `FbdToST` 转换器移植到平台服务端；
+- 语言为 FBD 的 POU 编译/下载前自动转换 ST，转换错误返回 `E_FBD`；
+- 平台编辑器对 FBD POU 显示 React Flow FBD 画布（复用 FbdEditor），
+  新建 POU 可选 ST/FBD；
+- 单测覆盖 FBD 图→ST→编译器 IR。
+- 说明：FBD 图保存为 JSON 字符串；编译器只接受转换后的 ST。

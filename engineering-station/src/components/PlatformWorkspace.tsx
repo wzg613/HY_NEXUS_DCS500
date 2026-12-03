@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import StEditor from './StEditor';
+import FbdEditor from './FbdEditor';
+import { FbdDoc, blankFbd } from '../model/project';
 import DeviceDialog from './DeviceDialog';
 import DevicePointsDialog from './DevicePointsDialog';
 import VersionsDialog from './VersionsDialog';
@@ -163,6 +165,9 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   }
 
   async function selectPou(p: PlatformPou) {
+    if (p.language === 'FBD' && !p.body.trim()) {
+      p = { ...p, body: JSON.stringify(blankFbd(p.name), null, 2) };
+    }
     setPou(p); setDiags([]); setPkg(''); setRefs([]);
     setOpenPous((list) => (list.some((x) => x.id === p.id) ? list : [...list, p]));
     try {
@@ -355,6 +360,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     const name = window.prompt('POU 名称', 'Main');
     if (!name) return;
     const kind = window.prompt('类型 PROGRAM / FUNCTION_BLOCK / FUNCTION / INSTANCE_DB', 'PROGRAM') || 'PROGRAM';
+    const language = (window.prompt('语言 ST / FBD', 'ST') || 'ST').toUpperCase() === 'FBD' ? 'FBD' : 'ST';
     let instanceOf = '';
     if (kind === 'INSTANCE_DB') {
       const fbs = pous.filter((x) => x.kind === 'FUNCTION_BLOCK');
@@ -363,7 +369,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       instanceOf = (fbs[Number(pick) - 1] ?? fbs[0]).id;
     }
     try {
-      await api.createPou(project.id, name, kind, 'ST', instanceOf);
+      await api.createPou(project.id, name, kind, language, instanceOf);
       await selectProject(project);
     } catch (e) { setError((e as Error).message); }
   }
@@ -781,7 +787,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
             ))}
             {openPous.length === 0 && <span className="tab-empty">无打开对象</span>}
           </div>
-          {pou && (
+          {pou && pou.language !== 'FBD' && (
             <div className="editor-subtabs">
               <button className={editorView === 'impl' ? 'on' : ''} onClick={() => setEditorView('impl')}>实现</button>
               <button className={editorView === 'decl' ? 'on' : ''} onClick={() => setEditorView('decl')}>声明</button>
@@ -790,14 +796,23 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
           )}
           <div className="wb-editor">
             {!pou && <div className="empty">在左侧选择 POU</div>}
-            {pou && editorView === 'decl' && (
+            {pou && pou.language === 'FBD' && (
+              <FbdEditor
+                value={(() => { try { return JSON.parse(pou.body) as FbdDoc; } catch { return blankFbd(pou.name); } })()}
+                busy={busy}
+                onChange={(doc) => { setPou({ ...pou, body: JSON.stringify(doc, null, 2) }); markDirty(); }}
+                onGenerate={(doc) => { setPou({ ...pou, body: JSON.stringify(doc, null, 2) }); markDirty(); setMsg('FBD 已更新，请编译'); }}
+                onDownload={() => { /* 平台模式通过下载按钮 */ }}
+              />
+            )}
+            {pou && pou.language !== 'FBD' && editorView === 'decl' && (
               <div className="decl-view">
                 <pre>{splitPouBody(pou.body).header}</pre>
                 <pre>{splitPouBody(pou.body).decl || '（无声明，请在右侧变量表添加）'}</pre>
                 <button className="btn" onClick={() => setInspectorTab('variables')}>编辑变量表</button>
               </div>
             )}
-            {pou && editorView === 'impl' && (
+            {pou && pou.language !== 'FBD' && editorView === 'impl' && (
               <StEditor value={splitPouBody(pou.body).impl} errorLine={errorLine}
                         variables={variables.map((v) => v.name)}
                         diagnostics={diags.map((d) => ({ line: d.line, col: d.col, message: d.message, severity: d.severity }))}
