@@ -125,6 +125,7 @@ func (a *API) downloadProject(w http.ResponseWriter, r *http.Request) {
 		ID int `json:"id"`
 	}
 	_ = ctrl
+	a.store.LogEvent(r.PathValue("id"), "download", "info", "download activated pou="+pkgPou)
 	writeJSON(w, 200, map[string]any{
 		"ok": true, "pou": pkgPou, "inputs": len(ins), "outputs": len(outs),
 		"package": base64.StdEncoding.EncodeToString(pkg),

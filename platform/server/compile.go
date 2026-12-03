@@ -53,6 +53,18 @@ func (a *API) compileProject(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, status, code, msg)
 		return
 	}
+	{
+		okv, _ := payload["ok"].(bool)
+		n := 0
+		if arr, ok := payload["results"].([]pouResultDTO); ok {
+			n = len(arr)
+		}
+		sev := "info"
+		if !okv {
+			sev = "error"
+		}
+		a.store.LogEvent(id, "compile", sev, fmt.Sprintf("compile ok=%t pous=%d selected=%v", okv, n, payload["_selected"]))
+	}
 	if sel, ok := payload["_selected"].(int); ok {
 		delete(payload, "_selected")
 		w.Header().Set("X-Compile-Selected", fmt.Sprint(sel))

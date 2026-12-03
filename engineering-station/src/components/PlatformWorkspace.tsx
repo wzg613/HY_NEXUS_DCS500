@@ -1152,7 +1152,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {licenseOpen && <LicenseDialog onClose={() => setLicenseOpen(false)} />}
       {usersOpen && <UsersDialog onClose={() => setUsersOpen(false)} />}
-      {diagOpen && <DiagnosticsDialog onClose={() => setDiagOpen(false)} />}
+      {diagOpen && <DiagnosticsDialog projectId={project?.id} onClose={() => setDiagOpen(false)} />}
     </div>
   );
 }

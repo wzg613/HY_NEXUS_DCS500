@@ -474,3 +474,11 @@ login/workbench E2E PASS
 - 无需新增 VM 指令，兼容现有 NSC；
 - 单测与 API `DynArr` IR=47 验证；
 - 限制：单个数组最多 65 个元素使用动态下标。
+
+### 诊断事件缓冲
+
+- 新增 `event_log` 表；
+- 编译/下载写入事件（info/error）；
+- `GET /projects/{id}/events`；
+- 运行诊断对话框显示事件缓冲（时间/类型/级别/消息）；
+- 单测覆盖事件写入/读取。
