@@ -5,7 +5,8 @@ if [[ $EUID -ne 0 ]]; then echo "需要 root" >&2; exit 1; fi
 SRC="$(cd "$(dirname "$0")/../.." && pwd)/platform/server"
 DEST=/opt/nexus/platform
 install -d -o nexus -g nexus "$DEST"
-install -m 755 "$SRC/.bin/server" "$DEST/server"
+install -d "$DEST/.bin"
+install -m 755 "$SRC/.bin/server" "$DEST/.bin/server"
 install -m 755 "$SRC/run-platform.sh" "$DEST/run-platform.sh"
 if [[ ! -f /etc/nexus/platform.env ]]; then
   install -d -m 750 /etc/nexus

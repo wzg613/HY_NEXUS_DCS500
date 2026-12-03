@@ -82,3 +82,31 @@ MainTask 100ms
 SoakTask  50ms
 executions 比例约 1:2，fault=0
 ```
+
+## 工程站 Web UI（用户级安装）
+
+```bash
+cd engineering-station && npm run build
+deploy/platform/install-engineering.sh
+```
+
+- 安装到 `~/.local/opt/nexus-engineering`；
+- 端口 5180；
+- 写入 `~/.config/autostart` 与用户 systemd 单元；
+- 不依赖 root。
+
+## .7 当前安装（2026-12-03）
+
+```text
+~/.local/opt/nexus-platform/{.bin/server,run-platform.sh,.env}
+~/.local/opt/nexus-engineering/{dist,run-web.sh}
+~/.local/var/nexus-platform/platform.db
+~/.config/systemd/user/nexus-platform.service
+~/.config/systemd/user/nexus-engineering.service
+~/.config/autostart/nexus-platform.desktop
+~/.config/autostart/nexus-engineering.desktop
+```
+
+当前由受管进程运行（用户 bus 不可用）：
+- 平台 `:8086`
+- 工程站 `:5180`
