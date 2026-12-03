@@ -56,3 +56,29 @@ curl -X POST http://<platform>:8086/api/v1/projects/<id>/rollback
 - [ ] 下载前比较差异符合预期
 - [ ] 回滚演练成功
 - [ ] 备份文件保留
+
+## 控制器回滚演练（2026-12-03）
+
+```text
+备份 20261203073100 → 安装 → restart → active
+恢复当前二进制 → restart → active
+/ctrl/program/state、/ctrl/tasks 正常
+```
+
+## 72h Soak
+
+```bash
+mkdir -p .artifacts/soak
+python3 deploy/soak/soak_controller.py --duration-hours 72 \
+  --out .artifacts/soak/soak-controller.csv
+```
+
+记录：时间、HTTP 延迟、活动程序、任务数、执行总数、fault、暂停、错误。
+
+并发验证：
+
+```text
+MainTask 100ms
+SoakTask  50ms
+executions 比例约 1:2，fault=0
+```
