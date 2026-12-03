@@ -237,7 +237,20 @@ func encodeVarMeta(vars []VarDecl) []byte {
 	out := make([]byte, 2, 64)
 	out[0] = byte(len(vars) & 0xFF)
 	out[1] = byte(len(vars) >> 8)
-	for i, v := range vars {
+	in, outIdx, local := uint16(0), uint16(0), uint16(0)
+	for _, v := range vars {
+		var idx uint16
+		switch v.Scope {
+		case ScopeInput:
+			idx = in
+			in++
+		case ScopeOutput:
+			idx = outIdx
+			outIdx++
+		default:
+			idx = local
+			local++
+		}
 		name := []byte(v.Name)
 		if len(name) > 255 {
 			name = name[:255]
@@ -260,7 +273,7 @@ func encodeVarMeta(vars []VarDecl) []byte {
 		}
 		rec := []byte{byte(len(name))}
 		rec = append(rec, name...)
-		rec = append(rec, typ, scope, byte(i&0xFF), byte((i>>8)&0xFF))
+		rec = append(rec, typ, scope, byte(idx&0xFF), byte((idx>>8)&0xFF))
 		out = append(out, rec...)
 	}
 	return out

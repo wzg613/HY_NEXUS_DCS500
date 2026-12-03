@@ -497,3 +497,16 @@ login/workbench E2E PASS
 注意：实验室控制器仍为旧二进制，使用 v3 变量功能前需：
 1. 部署新 `nexus-ctrl-prog`；
 2. 平台服务设置 `NEXUS_NSC_VAR_META=1` 后重新下载。
+
+### 实验室部署（2026-12-03）
+
+- 控制器 `dcs-a0266f7`（aarch64）升级新 `nexus-ctrl-prog`：
+  - 备份 `/opt/nexus/bin/nexus-ctrl-prog.bak-20261203065416`；
+  - 服务重启后旧程序恢复，active id 正常；
+- 平台服务以 `NEXUS_NSC_VAR_META=1` 运行；
+- demo 重新下载为 v3 包（active id 40）；
+- `GET /api/v1/ctrl/vars` 返回：
+  - 输入 x/z、输出 y 只读；
+  - 内部变量 count/Start 可写；
+- 实测强制 `count=5`、取消强制成功；
+- 修正变量表 index 按 scope 编号（输入/输出/局部分别从 0）。
