@@ -93,16 +93,20 @@ func (a *API) importInto(p Project, in ProjectExport, preserveIDs bool) (Project
 		}
 		devMap[d.ID] = created.ID
 	}
+	moduleMap := map[string]string{}
 	for _, m := range in.Modules {
 		nd := devMap[m.DeviceID]
 		if nd == "" {
 			continue
 		}
+		oldID := m.ID
 		m.ID = ""
 		m.DeviceID = nd
-		if _, err := a.store.CreateModule(m); err != nil {
+		created, err := a.store.CreateModule(m)
+		if err != nil {
 			return p, err
 		}
+		moduleMap[oldID] = created.ID
 	}
 	for _, pt := range in.Points {
 		nd := devMap[pt.DeviceID]
@@ -115,6 +119,9 @@ func (a *API) importInto(p Project, in ProjectExport, preserveIDs bool) (Project
 			pt.ID = ""
 		}
 		pt.DeviceID = nd
+		if pt.ModuleID != "" {
+			pt.ModuleID = moduleMap[pt.ModuleID]
+		}
 		created, err := a.store.CreatePoint(pt)
 		if err != nil {
 			return p, err

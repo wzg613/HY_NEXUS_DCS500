@@ -81,4 +81,5 @@ type DevicePoint struct {
 	Unit      string  `json:"unit"`
 	ByteOrder string  `json:"byteOrder"`
 	WordOrder string  `json:"wordOrder"`
+	ModuleID  string  `json:"moduleId,omitempty"`
 }

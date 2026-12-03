@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DevicePoint, PlatformApi, PlatformDevice } from '../services/platform';
+import { DeviceModule, DevicePoint, PlatformApi, PlatformDevice } from '../services/platform';
 import HistoryDialog from './HistoryDialog';
 
 const api = new PlatformApi();
@@ -20,10 +20,14 @@ export default function DevicePointsDialog(props: { device: PlatformDevice; onCl
   const [error, setError] = useState('');
   const [historyPoint, setHistoryPoint] = useState<DevicePoint | null>(null);
   const [values, setValues] = useState<Record<string, { value: number; ok: boolean; forced?: boolean; error?: string }>>({});
+  const [modules, setModules] = useState<DeviceModule[]>([]);
+  const [moduleId, setModuleId] = useState('');
 
   async function load() {
-    try { const r = await api.listPoints(props.device.id); setPoints(r.points ?? []); }
-    catch (e) { setError((e as Error).message); }
+    try {
+      const r = await api.listPoints(props.device.id); setPoints(r.points ?? []);
+      const m = await api.listModules(props.device.id); setModules(m.modules ?? []);
+    } catch (e) { setError((e as Error).message); }
   }
   useEffect(() => {
     setByteOrder('');
@@ -50,7 +54,7 @@ export default function DevicePointsDialog(props: { device: PlatformDevice; onCl
   async function add() {
     try {
       const p = await api.createPoint(props.device.id, {
-        name, function: fn, address: Number(address) || 0, type, scale: Number(scale) || 1, unit, byteOrder, wordOrder,
+        name, function: fn, address: Number(address) || 0, type, scale: Number(scale) || 1, unit, byteOrder, wordOrder, moduleId,
       });
       setPoints((list) => [...list, p]);
       setError('');
@@ -107,12 +111,22 @@ export default function DevicePointsDialog(props: { device: PlatformDevice; onCl
         </div>
         {error && <div className="error">{error}</div>}
         <table className="table">
-          <thead><tr><th>名称</th><th>功能</th><th>地址</th><th>类型</th><th>字节/字序</th><th>值</th><th>写值</th><th></th></tr></thead>
+          <thead><tr><th>名称</th><th>功能</th><th>地址</th><th>类型</th><th>字节/字序</th><th>模块</th><th>值</th><th>写值</th><th></th></tr></thead>
           <tbody>
             {points.map((p) => (
               <tr key={p.id}>
                 <td>{p.name}</td><td>{p.function}</td><td>{p.address}</td>
                 <td>{p.type}</td><td>{p.byteOrder ?? 'AB'}/{p.wordOrder ?? 'AB'}</td>
+                <td>
+                  <select className="input" value={p.moduleId ?? ''} onChange={async (e) => {
+                    const mid = e.target.value;
+                    try { await api.updatePoint(p.id, { ...p, moduleId: mid }); setPoints((l) => l.map((x) => x.id === p.id ? { ...x, moduleId: mid } : x)); }
+                    catch (err) { setError((err as Error).message); }
+                  }}>
+                    <option value="">—</option>
+                    {modules.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                  </select>
+                </td>
                 <td>{values[p.id]?.ok ? values[p.id].value.toFixed(3) : (values[p.id]?.error ?? '-')}</td>
                 <td>
                   <input className="input" style={{ width: 60 }} value={writeVals[p.id] ?? ''}
@@ -125,7 +139,7 @@ export default function DevicePointsDialog(props: { device: PlatformDevice; onCl
                 <td><button className="mini" onClick={() => remove(p)}>×</button></td>
               </tr>
             ))}
-            {points.length === 0 && <tr><td colSpan={8} className="empty">暂无点</td></tr>}
+            {points.length === 0 && <tr><td colSpan={9} className="empty">暂无点</td></tr>}
           </tbody>
         </table>
         <div className="add-row">
@@ -135,6 +149,10 @@ export default function DevicePointsDialog(props: { device: PlatformDevice; onCl
             <option value="holding">holding</option><option value="input">input</option>
           </select>
           <input className="input" style={{ width: 60 }} placeholder="地址" value={address} onChange={(e) => setAddress(e.target.value)} />
+          <select className="input" value={moduleId} onChange={(e) => setModuleId(e.target.value)}>
+            <option value="">无模块</option>
+            {modules.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </select>
           <select className="input" value={type} onChange={(e) => setType(e.target.value)}>
             <option value="bool">bool</option><option value="int16">int16</option><option value="uint16">uint16</option>
             <option value="int32">int32</option><option value="uint32">uint32</option><option value="float32">float32</option>

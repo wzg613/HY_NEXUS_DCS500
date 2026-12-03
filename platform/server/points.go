@@ -7,7 +7,7 @@ import (
 )
 
 func (s *Store) ListPoints(deviceID string) ([]DevicePoint, error) {
-	rows, err := s.db.Query(`SELECT id,device_id,name,function,address,type,scale,COALESCE(unit,''),COALESCE(byte_order,'AB'),COALESCE(word_order,'AB') FROM device_points WHERE device_id=? ORDER BY address`, deviceID)
+	rows, err := s.db.Query(`SELECT id,device_id,name,function,address,type,scale,COALESCE(unit,''),COALESCE(byte_order,'AB'),COALESCE(word_order,'AB'),COALESCE(module_id,'') FROM device_points WHERE device_id=? ORDER BY address`, deviceID)
 	if err != nil {
 		return nil, err
 	}
@@ -15,7 +15,7 @@ func (s *Store) ListPoints(deviceID string) ([]DevicePoint, error) {
 	out := []DevicePoint{}
 	for rows.Next() {
 		var p DevicePoint
-		if err := rows.Scan(&p.ID, &p.DeviceID, &p.Name, &p.Function, &p.Address, &p.Type, &p.Scale, &p.Unit, &p.ByteOrder, &p.WordOrder); err != nil {
+		if err := rows.Scan(&p.ID, &p.DeviceID, &p.Name, &p.Function, &p.Address, &p.Type, &p.Scale, &p.Unit, &p.ByteOrder, &p.WordOrder, &p.ModuleID); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -30,14 +30,14 @@ func (s *Store) CreatePoint(p DevicePoint) (DevicePoint, error) {
 	if p.Scale == 0 {
 		p.Scale = 1
 	}
-	_, err := s.db.Exec(`INSERT INTO device_points(id,device_id,name,function,address,type,scale,unit,byte_order,word_order) VALUES(?,?,?,?,?,?,?,?,?,?)`,
-		p.ID, p.DeviceID, p.Name, p.Function, p.Address, p.Type, p.Scale, p.Unit, orderOrDefault(p.ByteOrder), orderOrDefault(p.WordOrder))
+	_, err := s.db.Exec(`INSERT INTO device_points(id,device_id,name,function,address,type,scale,unit,byte_order,word_order,module_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+		p.ID, p.DeviceID, p.Name, p.Function, p.Address, p.Type, p.Scale, p.Unit, orderOrDefault(p.ByteOrder), orderOrDefault(p.WordOrder), p.ModuleID)
 	return p, err
 }
 
 func (s *Store) UpdatePoint(p DevicePoint) (DevicePoint, error) {
-	_, err := s.db.Exec(`UPDATE device_points SET name=?,function=?,address=?,type=?,scale=?,unit=?,byte_order=?,word_order=? WHERE id=?`,
-		p.Name, p.Function, p.Address, p.Type, p.Scale, p.Unit, orderOrDefault(p.ByteOrder), orderOrDefault(p.WordOrder), p.ID)
+	_, err := s.db.Exec(`UPDATE device_points SET name=?,function=?,address=?,type=?,scale=?,unit=?,byte_order=?,word_order=?,module_id=? WHERE id=?`,
+		p.Name, p.Function, p.Address, p.Type, p.Scale, p.Unit, orderOrDefault(p.ByteOrder), orderOrDefault(p.WordOrder), p.ModuleID, p.ID)
 	return p, err
 }
 
@@ -69,6 +69,10 @@ func (a *API) createPoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.DeviceID = r.PathValue("id")
+	if !a.store.moduleBelongsTo(p.ModuleID, p.DeviceID) {
+		writeErr(w, 400, "E_MODULE", "module not on device")
+		return
+	}
 	out, err := a.store.CreatePoint(p)
 	if err != nil {
 		writeErr(w, 400, "E_POINT", err.Error())
@@ -84,6 +88,13 @@ func (a *API) updatePoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.ID = r.PathValue("id")
+	if p.DeviceID == "" {
+		_ = a.store.db.QueryRow(`SELECT device_id FROM device_points WHERE id=?`, p.ID).Scan(&p.DeviceID)
+	}
+	if !a.store.moduleBelongsTo(p.ModuleID, p.DeviceID) {
+		writeErr(w, 400, "E_MODULE", "module not on device")
+		return
+	}
 	out, err := a.store.UpdatePoint(p)
 	if err != nil {
 		writeErr(w, 400, "E_POINT", err.Error())
@@ -105,4 +116,15 @@ func orderOrDefault(v string) string {
 		return "AB"
 	}
 	return v
+}
+
+func (s *Store) moduleBelongsTo(moduleID, deviceID string) bool {
+	if moduleID == "" {
+		return true
+	}
+	var dev string
+	if err := s.db.QueryRow(`SELECT device_id FROM device_modules WHERE id=?`, moduleID).Scan(&dev); err != nil {
+		return false
+	}
+	return dev == deviceID
 }

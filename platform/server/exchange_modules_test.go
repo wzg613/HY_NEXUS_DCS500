@@ -10,7 +10,8 @@ func TestExportImportModules(t *testing.T) {
 	defer s.Close()
 	p, _ := s.CreateProject(Project{Name: "p"})
 	d, _ := s.CreateDevice(Device{ProjectID: p.ID, Name: "plc", Type: "modbus-tcp", Protocol: "modbus-tcp", Address: "127.0.0.1:502"})
-	_, _ = s.CreateModule(DeviceModule{DeviceID: d.ID, Slot: 1, Name: "DI16", Type: "DI16", Params: `{"range":"24V"}`})
+	mod, _ := s.CreateModule(DeviceModule{DeviceID: d.ID, Slot: 1, Name: "DI16", Type: "DI16", Params: `{"range":"24V"}`})
+	_, _ = s.CreatePoint(DevicePoint{DeviceID: d.ID, Name: "x", Function: "coil", Address: 0, Type: "bool", Scale: 1, ModuleID: mod.ID})
 	api := NewAPI(s)
 	exp, err := api.buildExport(p.ID)
 	if err != nil {
@@ -19,7 +20,7 @@ func TestExportImportModules(t *testing.T) {
 	if len(exp.Modules) != 1 {
 		t.Fatalf("modules=%d", len(exp.Modules))
 	}
-	in := ProjectExport{Project: Project{Name: "copy"}, Devices: exp.Devices, Modules: exp.Modules}
+	in := ProjectExport{Project: Project{Name: "copy"}, Devices: exp.Devices, Modules: exp.Modules, Points: exp.Points}
 	np, err := api.importProjectData(in)
 	if err != nil {
 		t.Fatal(err)
