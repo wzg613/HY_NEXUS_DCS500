@@ -15,6 +15,7 @@ import TasksDialog from './TasksDialog';
 import TagsDialog from './TagsDialog';
 import IOMapDialog from './IOMapDialog';
 import SearchDialog from './SearchDialog';
+import HardwareDialog from './HardwareDialog';
 import { PlatformApi, PlatformDevice, PlatformDiag, PlatformPou, PlatformPouResult, PlatformProject, PlatformTag, PlatformTask, PlatformVariable } from '../services/platform';
 import { api as ctrlApi, IoSnapshot } from '../services/api';
 import { joinPouBody, splitPouBody } from '../model/stBody';
@@ -88,6 +89,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [tagsOpen, setTagsOpen] = useState(false);
   const [ioMapOpen, setIoMapOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [hardwareDevice, setHardwareDevice] = useState<PlatformDevice | null>(null);
   const importRef = useRef<HTMLInputElement | null>(null);
 
   async function loadProjects() {
@@ -488,9 +490,12 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
           {dirtyIds.length > 0 && <span className="dirty-hint">未保存</span>}
         </div>
         {variables.length === 0 && <div className="empty">无变量</div>}
+        <datalist id="st-types">
+          {['BOOL', 'INT', 'DINT', 'REAL', 'LREAL', 'TIME', 'STRING', 'ARRAY[0..9] OF REAL', 'ARRAY[0..15] OF BOOL'].map((t) => <option key={t} value={t} />)}
+        </datalist>
         <div className="table-scroll">
           <table className="table var-table">
-            <thead><tr><th>类别</th><th>名称</th><th>地址/绑定</th><th>数据类型</th><th>初值</th><th>保持</th><th>常量</th><th>注释</th><th>目标</th><th>值</th><th /></tr></thead>
+            <thead><tr><th>类别</th><th>名称</th><th>地址/绑定</th><th>数据类型</th><th>初值</th><th>保持</th><th>常量</th><th>特性</th><th>注释</th><th>目标</th><th>值</th><th /></tr></thead>
             <tbody>
               {variables.map((v, i) => (
                 <tr key={v.id}>
@@ -513,13 +518,17 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
                     </select>
                   </td>
                   <td>
-                    <select className="input" value={v.type} onChange={(e) => patchVar(i, { type: e.target.value })}>
-                      {['BOOL', 'INT', 'DINT', 'REAL', 'LREAL', 'TIME', 'STRING'].map((t) => <option key={t}>{t}</option>)}
-                    </select>
+                    <input className="input" list="st-types" value={v.type} onChange={(e) => patchVar(i, { type: e.target.value })} />
                   </td>
                   <td><input className="input" value={v.init ?? ''} onChange={(e) => patchVar(i, { init: e.target.value })} /></td>
                   <td><input type="checkbox" checked={!!v.retain} onChange={(e) => patchVar(i, { retain: e.target.checked })} /></td>
                   <td><input type="checkbox" checked={!!v.constant} onChange={(e) => patchVar(i, { constant: e.target.checked })} /></td>
+                  <td className="features">
+                    {v.retain && <span className="chip">R</span>}
+                    {v.constant && <span className="chip">C</span>}
+                    {v.binding?.startsWith('dev:') && <span className="chip">DEV</span>}
+                    {v.target && <span className="chip">TGT</span>}
+                  </td>
                   <td><input className="input" value={v.comment ?? ''} onChange={(e) => patchVar(i, { comment: e.target.value })} /></td>
                   <td>
                     <select className="input" value={v.target ?? ''} disabled={v.scope !== 'VAR_INPUT'}
@@ -552,53 +561,62 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   function renderToolbox() {
     const q = toolboxQuery.trim().toLowerCase();
     type Item = { label: string; run: () => void; drag?: string };
-    let groups: { title: string; items: Item[] }[];
+    type TBNode = { title: string; items?: Item[]; children?: TBNode[] };
     const fbdItem = (t: string): Item => ({ label: t, drag: t, run: () => fbdApi.current?.addBlock(t) });
     const stItem = (label: string, code: string): Item => ({ label, drag: code, run: () => editorApi.current?.insert(code) });
-    if (pou?.language === 'FBD') {
-      groups = [
-        { title: '位逻辑', items: ['AND', 'OR', 'XOR', 'NAND', 'NOT'].map(fbdItem) },
-        { title: '比较', items: ['GT', 'LT', 'EQ'].map(fbdItem) },
-        { title: '运算', items: ['ADD', 'SUB', 'MUL', 'DIV'].map(fbdItem) },
-        { title: '定时/计数', items: ['TON', 'TOF', 'CTU', 'R_TRIG'].map(fbdItem) },
-        { title: '变量', items: [{ label: '+ 输入变量', run: () => fbdApi.current?.addVar('input') }, { label: '+ 输出变量', run: () => fbdApi.current?.addVar('output') }] },
-      ];
-    } else {
-      groups = [
-        { title: '基本指令', items: [
-          stItem('IF … END_IF', 'IF  THEN\n  \nEND_IF;\n'),
-          stItem('FOR … END_FOR', 'FOR i := 0 TO 9 DO\n  \nEND_FOR;\n'),
-          stItem('WHILE … END_WHILE', 'WHILE  DO\n  \nEND_WHILE;\n'),
-          stItem('CASE … END_CASE', 'CASE  OF\n  0: ;\nELSE\n  ;\nEND_CASE;\n'),
-          stItem('RETURN', 'RETURN;'),
-        ]},
-        { title: '位逻辑', items: ['AND', 'OR', 'XOR', 'NOT'].map((x) => stItem(x, ` ${x} `)) },
-        { title: '运算', items: ['+', '-', '*', '/', 'MOD'].map((x) => stItem(x, ` ${x} `)) },
-        { title: '功能', items: ['ABS', 'MIN', 'MAX', 'SEL', 'LIMIT'].map((x) => stItem(x, `${x}()`)) },
-      ];
+    const nodes: TBNode[] = pou?.language === 'FBD'
+      ? [
+          { title: '位逻辑', items: ['AND', 'OR', 'XOR', 'NAND', 'NOT'].map(fbdItem) },
+          { title: '比较', items: ['GT', 'LT', 'EQ'].map(fbdItem) },
+          { title: '运算', items: ['ADD', 'SUB', 'MUL', 'DIV'].map(fbdItem) },
+          { title: '定时/计数', items: ['TON', 'TOF', 'CTU', 'R_TRIG'].map(fbdItem) },
+          { title: '变量', items: [{ label: '+ 输入变量', run: () => fbdApi.current?.addVar('input') }, { label: '+ 输出变量', run: () => fbdApi.current?.addVar('output') }] },
+        ]
+      : [
+          { title: '基本指令', children: [
+            { title: '选择', items: [stItem('IF … END_IF', 'IF  THEN\n  \nEND_IF;\n'), stItem('CASE … END_CASE', 'CASE  OF\n  0: ;\nELSE\n  ;\nEND_CASE;\n')] },
+            { title: '循环', items: [stItem('FOR … END_FOR', 'FOR i := 0 TO 9 DO\n  \nEND_FOR;\n'), stItem('WHILE … END_WHILE', 'WHILE  DO\n  \nEND_WHILE;\n')] },
+            { title: '跳转', items: [stItem('RETURN', 'RETURN;')] },
+          ]},
+          { title: '位逻辑', items: ['AND', 'OR', 'XOR', 'NOT'].map((x) => stItem(x, ` ${x} `)) },
+          { title: '运算', items: ['+', '-', '*', '/', 'MOD'].map((x) => stItem(x, ` ${x} `)) },
+          { title: '功能', items: ['ABS', 'MIN', 'MAX', 'SEL', 'LIMIT'].map((x) => stItem(x, `${x}()`)) },
+          { title: '程序段', items: [stItem('插入程序段注释', '(* 程序段 1 *)')] },
+        ];
+    const filter = (list: TBNode[]): TBNode[] => list.map((n) => {
+      const items = (n.items ?? []).filter((it) => !q || it.label.toLowerCase().includes(q));
+      const children = n.children ? filter(n.children) : undefined;
+      return { ...n, items, children };
+    }).filter((n) => (n.items?.length ?? 0) > 0 || (n.children?.length ?? 0) > 0);
+
+    function renderNodes(list: TBNode[], path: string, depth: number) {
+      return list.map((n) => {
+        const key = `${path}/${n.title}`;
+        const closed = closedGroups.includes(key) && !q;
+        return (
+          <div key={key} className="tb-node" style={{ paddingLeft: depth * 12 }}>
+            <button className="tb-title" onClick={() => setClosedGroups((l) => (l.includes(key) ? l.filter((x) => x !== key) : [...l, key]))}>
+              <span className="tb-caret">{closed ? '▸' : '▾'}</span>{n.title}
+            </button>
+            {!closed && (
+              <>
+                {(n.items ?? []).map((it) => (
+                  <button key={it.label} className="tb-item" draggable={!!it.drag}
+                          onDragStart={(e) => { if (it.drag) { e.dataTransfer.setData('text/plain', it.drag); e.dataTransfer.effectAllowed = 'copy'; } }}
+                          onClick={it.run}>{it.label}</button>
+                ))}
+                {n.children && renderNodes(n.children, key, depth + 1)}
+              </>
+            )}
+          </div>
+        );
+      });
     }
-    groups = groups
-      .map((g) => ({ ...g, items: g.items.filter((it) => !q || it.label.toLowerCase().includes(q)) }))
-      .filter((g) => g.items.length > 0);
     return (
       <div className="toolbox">
         <input className="input" style={{ margin: 8, width: 'calc(100% - 16px)' }} placeholder="搜索指令…"
                value={toolboxQuery} onChange={(e) => setToolboxQuery(e.target.value)} />
-        {groups.map((g) => {
-          const closed = closedGroups.includes(g.title);
-          return (
-            <div key={g.title} className="tb-group">
-              <button className="tb-title" onClick={() => setClosedGroups((list) => closed ? list.filter((x) => x !== g.title) : [...list, g.title])}>
-                {closed ? '▸' : '▾'} {g.title}
-              </button>
-              {!closed && g.items.map((it) => (
-                <button key={it.label} className="tb-item" draggable={!!it.drag}
-                        onDragStart={(e) => { if (it.drag) { e.dataTransfer.setData('text/plain', it.drag); e.dataTransfer.effectAllowed = 'copy'; } }}
-                        onClick={it.run}>{it.label}</button>
-              ))}
-            </div>
-          );
-        })}
+        {renderNodes(filter(nodes), '', 0)}
       </div>
     );
   }
@@ -835,6 +853,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
                                   <div className="tree-row depth2" onClick={() => setPointsDevice(d)}><span className="tree-ico">·</span>点表 ({pointCount})</div>
                                   <div className="tree-row depth2 muted"><span className="tree-ico">·</span>协议 {d.protocol}</div>
                                   <div className="tree-row depth2" onClick={() => setIoMapOpen(true)}><span className="tree-ico">·</span>IO 映射</div>
+                                  <div className="tree-row depth2" onClick={() => setHardwareDevice(d)}><span className="tree-ico">·</span>机架 / 模块</div>
                                   <div className="tree-row depth2" onClick={() => openEditDevice(d)}><span className="tree-ico">·</span>设备属性/诊断</div>
                                 </div>
                               )}
@@ -1061,6 +1080,9 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
 
       {deviceOpen && (
         <DeviceDialog device={deviceDraft} onSave={saveDevice} onCancel={() => setDeviceOpen(false)} />
+      )}
+      {hardwareDevice && (
+        <HardwareDialog device={hardwareDevice} onClose={() => setHardwareDevice(null)} />
       )}
       {pointsDevice && (
         <DevicePointsDialog device={pointsDevice} onClose={() => setPointsDevice(null)} />

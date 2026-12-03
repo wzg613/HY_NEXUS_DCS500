@@ -392,3 +392,14 @@ login/workbench E2E PASS
 - 根因：`.list li` 的 `display:flex` 使项目行与子树左右并排；
 - 修复：`.tree-projects > li { display:block }`，项目行 `width:100%`；
 - 结果：项目行与设备/程序/任务按层级上下排列，选中条覆盖整行。
+
+### 工具箱树形 / 特性列 / 硬件模块
+
+- 工具箱改为树形节点：基本指令→选择/循环/跳转，支持分组折叠、搜索、拖拽；
+- 声明表新增「特性」列（RETAIN/CONST/DEV/TGT）与「常量」列；
+- 数据类型改为可输入 + 候选（含 ARRAY 示例），允许数组/结构体文本；
+- ST 工具箱增加“程序段注释”；
+- 新增 `device_modules` 表与 API：
+  `GET/POST /devices/{id}/modules`、`PUT/DELETE /device-modules/{id}`；
+- 设备树子节点“机架/模块”打开硬件模块对话框（插槽/名称/类型）。
+- 单测：常量持久化、设备模块 CRUD。

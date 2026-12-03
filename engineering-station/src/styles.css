@@ -249,3 +249,7 @@ button { font: inherit; }
 .tree-projects > li { display: block; padding: 0; }
 .tree-row.project { width: 100%; }
 .tree-children { display: block; }
+
+.tb-node { margin: 0; }
+.tb-caret { display: inline-block; width: 10px; color: #6e7681; }
+.features .chip { margin-right: 2px; }

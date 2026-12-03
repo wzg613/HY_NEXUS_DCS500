@@ -81,6 +81,11 @@ export class PlatformApi {
   updateDevice(id: string, d: Partial<PlatformDevice>) {
     return this.req<PlatformDevice>(`/devices/${id}`, { method: 'PUT', body: JSON.stringify(d) });
   }
+  listModules(deviceId: string) { return this.req<{ modules: DeviceModule[] }>(`/devices/${deviceId}/modules`); }
+  createModule(deviceId: string, m: Partial<DeviceModule>) {
+    return this.req<DeviceModule>(`/devices/${deviceId}/modules`, { method: 'POST', body: JSON.stringify(m) });
+  }
+  deleteModule(id: string) { return this.req<{ ok: boolean }>(`/device-modules/${id}`, { method: 'DELETE' }); }
   listPoints(deviceId: string) { return this.req<{ points: DevicePoint[] }>(`/devices/${deviceId}/points`); }
   createPoint(deviceId: string, p: Partial<DevicePoint>) {
     return this.req<DevicePoint>(`/devices/${deviceId}/points`, { method: 'POST', body: JSON.stringify(p) });
@@ -233,4 +238,8 @@ export interface IOMapEntry {
   deviceId?: string; deviceName?: string;
   pointId?: string; pointName?: string; pointType?: string;
   readonly: boolean;
+}
+
+export interface DeviceModule {
+  id: string; deviceId: string; slot: number; name: string; type: string; params: string;
 }
