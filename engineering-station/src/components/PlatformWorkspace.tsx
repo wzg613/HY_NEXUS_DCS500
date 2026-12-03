@@ -39,7 +39,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [watchVals, setWatchVals] = useState<Record<string, string>>({});
   const [ctrlVars, setCtrlVars] = useState<Record<string, { value: number; forced: boolean }>>({});
   const [ctrlVarsOk, setCtrlVarsOk] = useState(true);
-  const [debug, setDebug] = useState<{ paused: boolean; scans: number }>({ paused: false, scans: 0 });
+  const [debug, setDebug] = useState<{ paused: boolean; scans: number; pc: number; breakpoints: number[] }>({ paused: false, scans: 0, pc: 0, breakpoints: [] });
   const [preview, setPreview] = useState<any>(null);
   const [msgIndex, setMsgIndex] = useState(0);
   const [io, setIo] = useState<IoSnapshot | null>(null);
@@ -714,10 +714,16 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       return (
         <div className="msglist">
           <div className="pane-actions" style={{ padding: '4px 10px' }}>
-            <span className="muted">扫描 {debug.scans}</span>
+            <span className="muted">扫描 {debug.scans} · PC {debug.pc}</span>
             <button className="mini" onClick={async () => { try { await api.debugAction('pause'); setDebug((d) => ({ ...d, paused: true })); } catch (e) { setError((e as Error).message); } }}>暂停</button>
             <button className="mini" onClick={async () => { try { await api.debugAction('resume'); setDebug((d) => ({ ...d, paused: false })); } catch (e) { setError((e as Error).message); } }}>继续</button>
             <button className="mini" onClick={async () => { try { await api.debugAction('step'); setDebug((d) => ({ ...d, paused: false })); } catch (e) { setError((e as Error).message); } }}>单步</button>
+            <button className="mini" onClick={async () => {
+              const v = Number(window.prompt('断点 PC（指令序号）', String(debug.pc)));
+              if (!Number.isFinite(v)) return;
+              try { await api.setBreakpoint(v, !debug.breakpoints.includes(v)); const d = await api.debugState(); setDebug(d); } catch (e) { setError((e as Error).message); }
+            }}>断点</button>
+            {debug.breakpoints.length > 0 && <span className="muted">BP {debug.breakpoints.join(',')}</span>}
             {debug.paused && <span className="chip">PAUSED</span>}
             <select className="input" value={watchAdd} onChange={(e) => setWatchAdd(e.target.value)}>
               <option value="">选择变量…</option>

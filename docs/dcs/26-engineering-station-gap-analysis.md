@@ -534,3 +534,17 @@ login/workbench E2E PASS
 - 前端「比较」显示新包与当前活动程序 IO；
 - 实测 scans 暂停不增长，step +1；
 - 说明：指令级断点尚未实现，当前单步为“单扫描”。
+
+### 指令级断点/单步
+
+- Program 保存 PC/栈/扫描状态：
+  - 暂停保留 PC 与栈，恢复从断点继续；
+  - 每次 Exec 可执行一条指令后暂停；
+  - 断点 PC 最多 64 个，命中暂停；
+  - Resume 跳过当前断点一次；
+- `/ctrl/program/debug`：
+  - GET 增加 pc/breakpoints；
+  - POST action=break pc=.. enabled=..；
+- 平台监视表显示 PC/断点，支持设置/清除；
+- 实测：断点 PC2 命中 paused，step 后 PC 2→3，清除后恢复扫描。
+- 在线修改：仍使用 load+activate 事务式切换；输入/输出点数变化由控制器拒绝，旧程序继续运行。

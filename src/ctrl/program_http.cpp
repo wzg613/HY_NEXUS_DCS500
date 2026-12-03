@@ -141,8 +141,17 @@ HttpReply ProgramHttpServer::Handle(const std::string& method, const std::string
 
   if (method == "GET" && path == "/ctrl/program/debug") {
     std::ostringstream os;
-    os << "{\"paused\":" << (debug_ != nullptr && debug_->paused.load() ? "true" : "false")
-       << ",\"scans\":" << (debug_ != nullptr ? debug_->scans.load() : 0) << '}';
+    Program* p = store_->Current();
+    const bool paused = p != nullptr ? p->Paused() : (debug_ != nullptr && debug_->paused.load());
+    os << "{\"paused\":" << (paused ? "true" : "false")
+       << ",\"scans\":" << (debug_ != nullptr ? debug_->scans.load() : 0)
+       << ",\"pc\":" << (p != nullptr ? p->PC() : 0)
+       << ",\"breakpoints\":[";
+    if (p != nullptr) {
+      const auto bps = p->Breakpoints();
+      for (std::size_t i = 0; i < bps.size(); ++i) { if (i) os << ','; os << bps[i]; }
+    }
+    os << "]}";
     r.status = 200; r.body = os.str(); return r;
   }
 
@@ -150,9 +159,20 @@ HttpReply ProgramHttpServer::Handle(const std::string& method, const std::string
     if (debug_ == nullptr) { r.status = 503; r.body = JsonError("E_DEBUG", "debug not available"); return r; }
     std::string action;
     if (!JsonString(body, "action", &action)) { r.status = 400; r.body = JsonError("E_DEBUG", "action required"); return r; }
-    if (action == "pause") { debug_->paused.store(true); }
-    else if (action == "resume") { debug_->paused.store(false); debug_->step.store(false); }
-    else if (action == "step") { debug_->paused.store(false); debug_->step.store(true); }
+    if (action == "break") {
+      Program* p = store_->Current();
+      double pc = 0.0; bool enabled = true;
+      if (p == nullptr || !JsonNumber(body, "pc", &pc)) { r.status = 400; r.body = JsonError("E_DEBUG", "pc required"); return r; }
+      JsonBool(body, "enabled", &enabled);
+      const bool ok = p->SetBreakpoint(static_cast<std::uint32_t>(pc), enabled);
+      r.status = ok ? 200 : 400;
+      r.body = ok ? "{\"ok\":true}" : JsonError("E_DEBUG", "breakpoint rejected");
+      return r;
+    }
+    Program* p = store_->Current();
+    if (action == "pause") { debug_->paused.store(true); if (p != nullptr) p->RequestPause(); }
+    else if (action == "resume") { debug_->paused.store(false); debug_->step.store(false); if (p != nullptr) p->RequestResume(); }
+    else if (action == "step") { debug_->paused.store(false); debug_->step.store(true); if (p != nullptr) p->RequestStep(); }
     else { r.status = 400; r.body = JsonError("E_DEBUG", "unknown action"); return r; }
     r.status = 200; r.body = "{\"ok\":true}"; return r;
   }

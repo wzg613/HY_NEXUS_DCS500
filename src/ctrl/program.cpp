@@ -75,19 +75,79 @@ bool Program::Faulted(Fault fault) noexcept {
   return false;
 }
 
+bool Program::IsBreakpoint(std::uint32_t pc) const noexcept {
+  const std::uint32_t n = breakpointCount_.load(std::memory_order_acquire);
+  for (std::uint32_t i = 0; i < n && i < kMaxBreakpoints; ++i) {
+    if (breakpoints_[i].load(std::memory_order_acquire) == pc) return true;
+  }
+  return false;
+}
+
+bool Program::SetBreakpoint(std::uint32_t pc, bool enabled) noexcept {
+  std::uint32_t n = breakpointCount_.load(std::memory_order_acquire);
+  if (enabled) {
+    if (IsBreakpoint(pc)) return true;
+    if (n >= kMaxBreakpoints) return false;
+    breakpoints_[n].store(pc, std::memory_order_release);
+    breakpointCount_.store(n + 1, std::memory_order_release);
+    return true;
+  }
+  for (std::uint32_t i = 0; i < n; ++i) {
+    if (breakpoints_[i].load(std::memory_order_acquire) == pc) {
+      breakpoints_[i].store(breakpoints_[n - 1].load(std::memory_order_acquire), std::memory_order_release);
+      breakpointCount_.store(n - 1, std::memory_order_release);
+      return true;
+    }
+  }
+  return true;
+}
+
+std::vector<std::uint32_t> Program::Breakpoints() const {
+  std::vector<std::uint32_t> out;
+  const std::uint32_t n = breakpointCount_.load(std::memory_order_acquire);
+  for (std::uint32_t i = 0; i < n && i < kMaxBreakpoints; ++i) out.push_back(breakpoints_[i].load(std::memory_order_acquire));
+  return out;
+}
+
 bool Program::Exec(const IoEntry* in, std::size_t inCount, IoEntry* out,
                    std::size_t outCapacity, std::size_t* outCount) {
   if (outCount == nullptr) return false;
   *outCount = 0;
   if (code_.empty()) return Faulted(Fault::BadProgram);
 
-  ResetRuntime();
-  lastFault_ = Fault::None;
-  lastSteps_ = 0;
-  ++executions_;
-
-  std::size_t pc = 0;
   const std::int64_t ts = inCount > 0 ? in[0].tsMonoMs : 0;
+  auto writeHeld = [&]() -> bool {
+    if (outputCount_ > outCapacity) {
+      Faulted(Fault::OutputOverflow);
+      return false;
+    }
+    for (std::size_t i = 0; i < outputCount_; ++i) {
+      out[i] = MakeFloat(static_cast<std::uint32_t>(i + 1), heldOutputs_[i], ts);
+    }
+    *outCount = outputCount_;
+    return true;
+  };
+  if (paused_.load(std::memory_order_acquire)) {
+    if (resumeReq_.exchange(false)) {
+      paused_.store(false, std::memory_order_release);
+      skipBreakpoint_ = true;
+    } else if (!stepReq_.load(std::memory_order_acquire)) {
+      return writeHeld();
+    }
+  }
+  const bool stepping = stepReq_.exchange(false);
+  if (!stepping && pauseReq_.exchange(false)) {
+    paused_.store(true, std::memory_order_release);
+    return writeHeld();
+  }
+  if (!inScan_) {
+    ResetRuntime();
+    pc_ = 0;
+    inScan_ = true;
+    lastFault_ = Fault::None;
+    lastSteps_ = 0;
+    ++executions_;
+  }
 
   auto push = [this](double v) -> bool {
     if (stackTop_ >= kStackCapacity) {
@@ -112,12 +172,17 @@ bool Program::Exec(const IoEntry* in, std::size_t inCount, IoEntry* out,
       return false;
     }
     ++lastSteps_;
-    if (pc >= code_.size()) {
+    if (pc_ >= code_.size()) {
       // 代码结尾没有 Halt：视为程序缺陷（而不是“跑到头就算成功”）。
       Faulted(Fault::BadPc);
       return false;
     }
-    const Instr& ins = code_[pc];
+    if (!stepping && !skipBreakpoint_ && IsBreakpoint(static_cast<std::uint32_t>(pc_))) {
+      paused_.store(true, std::memory_order_release);
+      return writeHeld();
+    }
+    skipBreakpoint_ = false;
+    const Instr& ins = code_[pc_];
     switch (ins.op) {
       case Op::Halt: {
         for (std::size_t i = 0; i < vars_.size() && i < forced_.size(); ++i) {
@@ -130,9 +195,13 @@ bool Program::Exec(const IoEntry* in, std::size_t inCount, IoEntry* out,
           return false;
         }
         for (std::size_t i = 0; i < outputCount_; ++i) {
+          heldOutputs_[i] = outputs_[i];
           out[i] = MakeFloat(static_cast<std::uint32_t>(i + 1), outputs_[i], ts);
         }
         *outCount = outputCount_;
+        inScan_ = false;
+        pc_ = 0;
+        paused_.store(false, std::memory_order_release);
         return true;
       }
       case Op::PushConst:
@@ -261,8 +330,8 @@ bool Program::Exec(const IoEntry* in, std::size_t inCount, IoEntry* out,
           Faulted(Fault::BadPc);
           return false;
         }
-        pc = ins.arg;
-        continue;  // 不执行 ++pc
+        pc_ = ins.arg;
+        continue;  // 不执行 ++pc_
       }
       case Op::Jz: {
         double v = 0.0;
@@ -272,7 +341,7 @@ bool Program::Exec(const IoEntry* in, std::size_t inCount, IoEntry* out,
           return false;
         }
         if (v == 0.0) {
-          pc = ins.arg;
+          pc_ = ins.arg;
           continue;
         }
         break;
@@ -304,7 +373,15 @@ bool Program::Exec(const IoEntry* in, std::size_t inCount, IoEntry* out,
         Faulted(Fault::BadOp);
         return false;
     }
-    ++pc;
+    ++pc_;
+    if (stepping) {
+      paused_.store(true, std::memory_order_release);
+      return writeHeld();
+    }
+    if (pauseReq_.exchange(false)) {
+      paused_.store(true, std::memory_order_release);
+      return writeHeld();
+    }
   }
 }
 

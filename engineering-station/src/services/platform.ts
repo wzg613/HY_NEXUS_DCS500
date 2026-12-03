@@ -144,7 +144,8 @@ export class PlatformApi {
     return this.req<{ id: string }>('/users', { method: 'POST', body: JSON.stringify(u) });
   }
   deleteUser(id: string) { return this.req<{ ok: boolean }>(`/users/${id}`, { method: 'DELETE' }); }
-  debugState() { return this.req<{ paused: boolean; scans: number }>(`/ctrl/debug`); }
+  debugState() { return this.req<{ paused: boolean; scans: number; pc: number; breakpoints: number[] }>(`/ctrl/debug`); }
+  setBreakpoint(pc: number, enabled = true) { return this.req<{ ok: boolean }>(`/ctrl/debug`, { method: 'POST', body: JSON.stringify({ action: 'break', pc, enabled }) }); }
   debugAction(action: 'pause' | 'resume' | 'step') {
     return this.req<{ ok: boolean }>(`/ctrl/debug`, { method: 'POST', body: JSON.stringify({ action }) });
   }

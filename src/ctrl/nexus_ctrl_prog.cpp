@@ -107,11 +107,6 @@ int main(int argc, char** argv) {
       while (!g_stop) {
         nexus::ctrl::Program* p = store.Current();
         if (p != nullptr) {
-          const bool stepping = debug.step.exchange(false);
-          if (debug.paused.load() && !stepping) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
-            continue;
-          }
           std::vector<std::string> ins, outs;
           store.Bindings(store.CurrentId(), &ins, &outs);
           std::vector<nexus::ctrl::IoEntry> in(ins.size());
@@ -123,13 +118,13 @@ int main(int argc, char** argv) {
           nexus::ctrl::IoEntry out[64]{};
           std::size_t n = 0;
           if (p->Exec(in.data(), in.size(), out, 64, &n)) {
-            debug.scans.fetch_add(1);
+            debug.paused.store(p->Paused());
+            if (!p->Paused()) debug.scans.fetch_add(1);
             for (std::size_t i = 0; i < n && i < outs.size(); ++i) {
               PointRef ref;
               if (ParsePoint(outs[i], &ref)) WritePoint(&slave, ref, out[i].value.f);
             }
           }
-          if (stepping) debug.paused.store(true);
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
       }

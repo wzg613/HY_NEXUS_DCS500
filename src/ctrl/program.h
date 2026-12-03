@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <atomic>
 #include <utility>
 #include <vector>
 
@@ -134,6 +135,14 @@ class Program {
   bool WriteVar(const std::string& name, double value, bool force) noexcept;
   bool ClearForce(const std::string& name) noexcept;
   std::vector<std::pair<std::string, double>> ForcedVars() const;
+  bool Paused() const noexcept { return paused_.load(std::memory_order_acquire); }
+  void RequestPause() noexcept { pauseReq_.store(true, std::memory_order_release); }
+  void RequestResume() noexcept { pauseReq_.store(false, std::memory_order_release); stepReq_.store(false, std::memory_order_release); resumeReq_.store(true, std::memory_order_release); }
+  void RequestStep() noexcept { pauseReq_.store(false, std::memory_order_release); stepReq_.store(true, std::memory_order_release); }
+  bool SetBreakpoint(std::uint32_t pc, bool enabled) noexcept;
+  bool IsBreakpoint(std::uint32_t pc) const noexcept;
+  std::vector<std::uint32_t> Breakpoints() const;
+  std::size_t PC() const noexcept { return pc_; }
   bool LocalRetained(std::size_t i) const noexcept {
     if (retainMask_.empty()) return true;
     if (i / 8 >= retainMask_.size()) return false;
@@ -156,6 +165,17 @@ class Program {
   std::vector<VarInfo> vars_;
   std::vector<bool> forced_;
   std::vector<double> forceValues_;
+  std::atomic<bool> paused_{false};
+  std::atomic<bool> pauseReq_{false};
+  std::atomic<bool> stepReq_{false};
+  std::atomic<bool> resumeReq_{false};
+  std::size_t pc_ = 0;
+  bool inScan_ = false;
+  bool skipBreakpoint_ = false;
+  static constexpr std::size_t kMaxBreakpoints = 64;
+  std::atomic<std::uint32_t> breakpoints_[kMaxBreakpoints] = {};
+  std::atomic<std::uint32_t> breakpointCount_{0};
+  double heldOutputs_[64] = {0.0};
   std::uint64_t maxSteps_ = 4096;
   std::uint64_t executions_ = 0;
   std::uint64_t faultCount_ = 0;
