@@ -37,12 +37,13 @@ export default function StEditor(props: { value: string; onChange: (v: string) =
     <div className="st-editor">
       <Editor
         height="100%"
+        theme="vs-dark"
         defaultLanguage="cpp"
         value={props.value}
         onChange={(v) => props.onChange(v ?? '')}
         onMount={onMount}
         options={{
-          fontSize: 12, minimap: { enabled: false }, lineNumbers: 'on',
+          fontSize: 12, fontFamily: 'ui-monospace, "Cascadia Code", "Noto Sans Mono", monospace', minimap: { enabled: false }, lineNumbers: 'on', renderLineHighlight: 'all',
           scrollBeyondLastLine: false, automaticLayout: true, tabSize: 2,
         }}
       />

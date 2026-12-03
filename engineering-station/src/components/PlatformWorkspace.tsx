@@ -48,6 +48,15 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [downloaded, setDownloaded] = useState(false);
+  const [openPous, setOpenPous] = useState<PlatformPou[]>([]);
+  const [dirtyIds, setDirtyIds] = useState<string[]>([]);
+  const dirty = !!pou && dirtyIds.includes(pou.id);
+  const [messages, setMessages] = useState<{ pou: string; line: number; col: number; code: string; message: string; severity: number }[]>([]);
+  const [bottomTab, setBottomTab] = useState<'messages' | 'diagnostics' | 'online'>('messages');
+  const [inspectorTab, setInspectorTab] = useState<'properties' | 'variables'>('variables');
+  const [leftW, setLeftW] = useState(260);
+  const [rightW, setRightW] = useState(420);
+  const [loginOpen, setLoginOpen] = useState(false);
   const importRef = useRef<HTMLInputElement | null>(null);
 
   async function loadProjects() {
@@ -89,7 +98,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   }, [project?.id]);
 
   async function selectProject(p: PlatformProject) {
-    setProject(p); setPou(null); setDiags([]); setPkg(''); setVariables([]);
+    setProject(p); setPou(null); setDiags([]); setPkg(''); setVariables([]); setOpenPous([]); setMessages([]); setDirtyIds([]);
     try {
       const r = await api.listPous(p.id);
       setPous(r.pous ?? []);
@@ -109,17 +118,24 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
 
   async function selectPou(p: PlatformPou) {
     setPou(p); setDiags([]); setPkg(''); setRefs([]);
+    setOpenPous((list) => (list.some((x) => x.id === p.id) ? list : [...list, p]));
     try {
       const r = await api.listVariables(p.id);
       setVariables(r.variables ?? []);
     } catch (e) { setError((e as Error).message); }
   }
 
+  function markDirty() {
+    if (pou) setDirtyIds((list) => (list.includes(pou.id) ? list : [...list, pou.id]));
+  }
+
   function patchVar(i: number, patch: Partial<PlatformVariable>) {
+    markDirty();
     setVariables((list) => list.map((v, j) => (j === i ? { ...v, ...patch } : v)));
   }
 
   function addVar() {
+    markDirty();
     setVariables((list) => [...list, {
       id: `new-${Date.now()}`, projectId: project?.id ?? '', pouId: pou?.id,
       name: `v${list.length}`, type: 'REAL', scope: 'VAR_INPUT', retain: false,
@@ -127,7 +143,45 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   }
 
   function removeVar(i: number) {
+    markDirty();
     setVariables((list) => list.filter((_, j) => j !== i));
+  }
+
+  function closeTab(p: PlatformPou) {
+    setOpenPous((list) => {
+      const next = list.filter((x) => x.id !== p.id);
+      if (pou?.id === p.id) {
+        const last = next[next.length - 1] ?? null;
+        setPou(last);
+        if (last) { void selectPou(last); } else { setVariables([]); }
+      }
+      return next;
+    });
+  }
+
+  function startResize(side: 'left' | 'right', ev: { clientX: number; preventDefault: () => void }) {
+    ev.preventDefault();
+    const startX = ev.clientX;
+    const startW = side === 'left' ? leftW : rightW;
+    const move = (e: PointerEvent) => {
+      const d = e.clientX - startX;
+      if (side === 'left') setLeftW(Math.min(420, Math.max(200, startW + d)));
+      else setRightW(Math.min(620, Math.max(300, startW - d)));
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+
+  async function openMessage(m: { pou: string; line: number }) {
+    if (!project) return;
+    const target = pous.find((x) => x.name === m.pou);
+    if (target && target.id !== pou?.id) await selectPou(target);
+    setErrorLine(m.line);
+    setBottomTab('diagnostics');
   }
 
   async function saveVariables() {
@@ -135,7 +189,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     setBusy(true); setError(''); setMsg('');
     try {
       const r = await api.updateVariables(pou.id, variables);
-      setPou(r.pou); setVariables(r.variables ?? []);
+      setPou(r.pou); setVariables(r.variables ?? []); setDirtyIds((list) => list.filter((x) => x !== pou.id));
       if (downloaded && project && pou) {
         const d = await api.download(project.id, pou.name);
         setPkg(d.package);
@@ -235,7 +289,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     setBusy(true);
     try {
       const saved = await api.updatePou(pou);
-      setPou(saved);
+      setPou(saved); setDirtyIds((list) => list.filter((x) => x !== saved.id));
       const vr = await api.listVariables(saved.id);
       setVariables(vr.variables ?? []);
       setMsg('已保存');
@@ -249,6 +303,9 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       const r = await api.compile(project.id);
       const mine: PlatformPouResult | undefined = r.results.find((x) => x.name === pou?.name);
       setDiags(mine?.diagnostics ?? []);
+      const all: { pou: string; line: number; col: number; code: string; message: string; severity: number }[] = [];
+      for (const res of r.results) for (const d of res.diagnostics) all.push({ pou: res.name, line: d.line, col: d.col, code: d.code, message: d.message, severity: d.severity });
+      setMessages(all); setBottomTab('messages');
       setPkg(mine?.package ?? '');
       setErrorLine(mine?.diagnostics?.find((d) => d.severity === 0)?.line);
       setMsg(r.ok ? `编译成功（${mine?.irCount ?? 0} 条 IR）` : '编译失败');
@@ -284,7 +341,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       localStorage.setItem('platform.token', r.token);
       localStorage.setItem('platform.role', r.role);
       localStorage.setItem('platform.expires', r.expiresAt);
-      setToken(r.token); setRole(r.role); setExpiresAt(r.expiresAt);
+      setToken(r.token); setRole(r.role); setExpiresAt(r.expiresAt); setLoginOpen(false);
       setMsg(`已登录（${r.role}）`);
       await loadProjects();
     } catch (e) { setError((e as Error).message); }
@@ -310,186 +367,292 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     return opts;
   }
 
+  function renderVariables() {
+    return (
+      <div className="var-pane">
+        <div className="pane-actions">
+          <button className="btn" onClick={addVar}>+ 变量</button>
+          <button className="btn primary" onClick={saveVariables} disabled={busy || !pou}>保存变量表</button>
+          {dirtyIds.length > 0 && <span className="dirty-hint">未保存</span>}
+        </div>
+        {variables.length === 0 && <div className="empty">无变量</div>}
+        <div className="table-scroll">
+          <table className="table var-table">
+            <thead><tr><th>名称</th><th>类型</th><th>作用域</th><th>绑定/来源</th><th>目标</th><th>值</th><th>初值</th><th>注释</th><th>R</th><th /></tr></thead>
+            <tbody>
+              {variables.map((v, i) => (
+                <tr key={v.id}>
+                  <td><input className="input" value={v.name}
+                             onChange={(e) => patchVar(i, { name: e.target.value })}
+                             onBlur={() => showRefs(v.name)} /></td>
+                  <td>
+                    <select className="input" value={v.type} onChange={(e) => patchVar(i, { type: e.target.value })}>
+                      {['BOOL', 'INT', 'DINT', 'REAL', 'LREAL', 'TIME', 'STRING'].map((t) => <option key={t}>{t}</option>)}
+                    </select>
+                  </td>
+                  <td>
+                    <select className="input" value={v.scope} onChange={(e) => patchVar(i, { scope: e.target.value })}>
+                      {['VAR_INPUT', 'VAR_OUTPUT', 'VAR_IN_OUT', 'VAR'].map((t) => <option key={t}>{t}</option>)}
+                    </select>
+                  </td>
+                  <td>
+                    <select className="input" value={v.binding ?? ''} onChange={(e) => patchVar(i, { binding: e.target.value })}>
+                      <option value="">—</option>
+                      {bindingOptions(v).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
+                  </td>
+                  <td>
+                    <select className="input" value={v.target ?? ''} disabled={v.scope !== 'VAR_INPUT'}
+                            onChange={(e) => patchVar(i, { target: e.target.value })}>
+                      <option value="">—</option>
+                      {(v.type.toUpperCase() === 'BOOL' ? Array.from({ length: 16 }, (_, k) => `DO${k}`) : Array.from({ length: 8 }, (_, k) => `AO${k}`)).map((p) => <option key={p}>{p}</option>)}
+                    </select>
+                  </td>
+                  <td className="num">{online[v.name]?.quality === 'good' ? online[v.name].value.toFixed(3) : (online[v.name]?.quality ?? '-')}</td>
+                  <td><input className="input" value={v.init ?? ''} onChange={(e) => patchVar(i, { init: e.target.value })} /></td>
+                  <td><input className="input" value={v.comment ?? ''} onChange={(e) => patchVar(i, { comment: e.target.value })} /></td>
+                  <td><input type="checkbox" checked={!!v.retain} onChange={(e) => patchVar(i, { retain: e.target.checked })} /></td>
+                  <td><button className="mini" onClick={() => removeVar(i)}>×</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {refs.length > 0 && (
+          <div className="refs">
+            <div className="node group">引用</div>
+            {refs.map((r, i) => (
+              <div key={i} className="msg" onClick={() => setErrorLine(r.line)}>
+                <span className="ts">{r.pouName}:{r.line}</span> {r.text}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function renderProperties() {
+    return (
+      <div className="props">
+        <dl>
+          <dt>项目</dt><dd>{project?.name ?? '-'}</dd>
+          <dt>项目 ID</dt><dd className="mono">{project?.id ?? '-'}</dd>
+          <dt>POU</dt><dd>{pou ? `${pou.name} [${pou.kind}]` : '-'}</dd>
+          <dt>语言</dt><dd>{pou?.language ?? 'ST'}</dd>
+          <dt>设备 / POU</dt><dd>{devices.length} / {pous.length}</dd>
+          <dt>程序包</dt><dd>{pkg ? `${Math.round(pkg.length * 0.75)} B` : '未编译'}</dd>
+          <dt>控制器</dt><dd>{io ? '在线' : '离线'}</dd>
+          <dt>API</dt><dd className="mono">{api.base}</dd>
+        </dl>
+        <div className="pane-actions">
+          <button className="btn" onClick={compile} disabled={!project || busy}>编译项目</button>
+          <button className="btn" onClick={download} disabled={!pkg}>导出 .nsc</button>
+        </div>
+      </div>
+    );
+  }
+
+  function renderBottom() {
+    if (bottomTab === 'online') {
+      return (
+        <div className="online-grid">
+          {!io && <div className="empty">未连接控制器</div>}
+          {io && (
+            <>
+              <table className="table compact">
+                <thead><tr><th>AO</th><th>值</th><th>AI</th><th>值</th></tr></thead>
+                <tbody>
+                  {Array.from({ length: 8 }, (_, i) => (
+                    <tr key={i}><td>AO{i}</td><td className="num">{io.ao?.[i]?.toFixed(3) ?? '-'}</td><td>AI{i}</td><td className="num">{io.ai?.[i]?.toFixed(3) ?? '-'}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+              <table className="table compact">
+                <thead><tr><th>DO</th><th>值</th><th>DI</th><th>值</th></tr></thead>
+                <tbody>
+                  {Array.from({ length: 8 }, (_, i) => (
+                    <tr key={i}><td>DO{i}</td><td>{io.do?.[i] ? 'TRUE' : 'FALSE'}</td><td>DI{i}</td><td>{io.di?.[i] ? 'TRUE' : 'FALSE'}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+        </div>
+      );
+    }
+    if (bottomTab === 'diagnostics') {
+      return (
+        <div className="msglist">
+          {diags.length === 0 && <div className="empty">无诊断</div>}
+          {diags.map((d, i) => (
+            <div key={i} className={`msg ${d.severity === 0 ? 'error' : 'warn'}`} onClick={() => setErrorLine(d.line)}>
+              <span className="ts">{d.line}:{d.col}</span><span>{d.code}: {d.message}</span>
+            </div>
+          ))}
+        </div>
+      );
+    }
+    return (
+      <div className="msglist">
+        {messages.length === 0 && <div className="empty">编译后在此显示消息</div>}
+        {messages.map((m, i) => (
+          <div key={i} className={`msg ${m.severity === 0 ? 'error' : 'warn'}`} onDoubleClick={() => openMessage(m)} onClick={() => openMessage(m)}>
+            <span className="ts">{m.pou}:{m.line}:{m.col}</span><span>{m.code}: {m.message}</span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   return (
-    <div className="shell">
-      <header className="menubar">
-        <div className="brand">Nexus DCS 平台工程（P0）</div>
-        <button className="btn" onClick={onBack}>返回控制器工程站</button>
+    <div className="wb">
+      <header className="wb-menubar">
+        <div className="wb-brand"><span className="logo">N</span><span>NEXUS DCS</span><span className="wb-version">ENGINEERING 0.2.5</span></div>
+        <nav className="wb-menu">
+          <button>文件</button><button>编辑</button><button>视图</button><button>在线</button><button>工具</button>
+        </nav>
         <span className="spacer" />
-        <span className="muted">{api.base}</span>
+        {alarms.length > 0 && <button className="wb-alarm" onClick={() => setAlarmOpen(true)}>报警 {alarms.length}</button>}
+        {token ? <span className="wb-user">{role || '已登录'}</span> : <button className="btn ghost" onClick={() => setLoginOpen(true)}>登录</button>}
+        {token && <button className="btn ghost" onClick={logoutPlatform}>退出</button>}
+        <button className="btn ghost" onClick={onBack}>返回控制器工程站</button>
       </header>
-      <div className="commandbar">
-        <button className="btn" onClick={newProject}>新建项目</button>
-        <button className="btn" onClick={newPou} disabled={!project}>新建 POU</button>
-        <button className="btn" onClick={exportProject} disabled={!project}>导出</button>
-        <button className="btn" onClick={() => setVersionsOpen(true)} disabled={!project}>版本</button>
-        <button className="btn" onClick={() => setLibraryOpen(true)} disabled={!project}>库</button>
-        <button className="btn" onClick={() => setSettingsOpen(true)}>设置</button>
-        <button className="btn" onClick={() => setLicenseOpen(true)}>许可</button>
-        <button className="btn" onClick={() => setDiagOpen(true)}>运行诊断</button>
-        {role === 'admin' && <button className="btn" onClick={() => setUsersOpen(true)}>用户</button>}
-        <button className="btn" onClick={() => importRef.current?.click()}>导入</button>
+
+      <div className="wb-cmdbar">
+        <div className="cmd-group"><span className="cmd-label">项目</span>
+          <button className="btn" onClick={newProject}>新建项目</button>
+          <button className="btn" onClick={() => importRef.current?.click()}>导入</button>
+          <button className="btn" onClick={exportProject} disabled={!project}>导出</button>
+        </div>
+        <div className="cmd-group"><span className="cmd-label">编辑</span>
+          <button className="btn" onClick={newPou} disabled={!project}>新建 POU</button>
+          <button className="btn" onClick={save} disabled={!pou || busy}>保存</button>
+        </div>
+        <div className="cmd-group"><span className="cmd-label">构建</span>
+          <button className="btn primary" onClick={compile} disabled={!project || busy}>编译项目</button>
+          <button className="btn" onClick={download} disabled={!pkg}>下载 .nsc</button>
+          <button className="btn primary" onClick={downloadToController} disabled={!pou || busy}>下载到控制器</button>
+        </div>
+        <div className="cmd-group"><span className="cmd-label">管理</span>
+          <button className="btn" onClick={() => setVersionsOpen(true)} disabled={!project}>版本</button>
+          <button className="btn" onClick={() => setLibraryOpen(true)} disabled={!project}>库</button>
+          <button className="btn" onClick={() => setSettingsOpen(true)}>设置</button>
+          <button className="btn" onClick={() => setLicenseOpen(true)}>许可</button>
+          <button className="btn" onClick={() => setDiagOpen(true)}>运行诊断</button>
+          {role === 'admin' && <button className="btn" onClick={() => setUsersOpen(true)}>用户</button>}
+        </div>
+        <span className="spacer" />
         <input ref={importRef} type="file" accept=".json,.nxexport.json" hidden
                onChange={(e) => { const f = e.target.files?.[0]; if (f) importProject(f); e.target.value = ''; }} />
-        <span className="sep" />
-        <button className="btn" onClick={save} disabled={!pou || busy}>保存</button>
-        <button className="btn primary" onClick={compile} disabled={!project || busy}>编译项目</button>
-        <button className="btn" onClick={download} disabled={!pkg}>下载 .nsc</button>
-        <button className="btn primary" onClick={downloadToController} disabled={!pou || busy}>下载到控制器</button>
-        <span className="spacer" />
-        {token && <span className="muted">{role || '已登录'} {expiresAt ? `· ${expiresAt}` : ''}</span>}
-        {token && <button className="btn" onClick={logoutPlatform}>退出</button>}
-        {!token && (
-          <>
-            <input className="input" style={{ width: 70 }} placeholder="用户" value={username} onChange={(e) => setUsername(e.target.value)} />
-            <input className="input" style={{ width: 80 }} type="password" placeholder="密码" value={password} onChange={(e) => setPassword(e.target.value)} />
-            <button className="btn" onClick={loginPlatform}>登录</button>
-          </>
-        )}
-        {alarms.length > 0 && <span style={{ color: '#e06c75', cursor: 'pointer' }} onClick={() => setAlarmOpen(true)}>报警 {alarms.length}（写控制器失败）</span>}
         {msg && <span className="muted">{msg}</span>}
-        {error && <span style={{ color: '#e06c75' }}>{error}</span>}
+        {error && <span className="err">{error}</span>}
       </div>
-      <main className="main platform-main">
-        <aside className="tree">
-          <div className="pane-head">项目</div>
+
+      <div className="wb-main" style={{ gridTemplateColumns: `${leftW}px 5px minmax(0, 1fr) 5px ${rightW}px` }}>
+        <aside className="wb-tree">
+          <div className="pane-head">项目 <span className="badge">{projects.length}</span></div>
           <div className="tree-scroll">
-            <ul className="list">
+            <ul className="list tree-projects">
               {projects.map((p) => (
-                <li key={p.id} className={project?.id === p.id ? 'selected' : ''} onClick={() => selectProject(p)}>
-                  <span className="name">{p.name}</span>
-                </li>
-              ))}
-            </ul>
-            <div className="node group">设备 <span className="badge">{devices.length}</span></div>
-            <ul className="list">
-              {devices.map((d) => (
-                <li key={d.id} onClick={() => openEditDevice(d)}>
-                  <span className="name">{d.name}</span>
-                  <span className="chip">{d.protocol}</span>
-                  <button className="mini" title="点表" onClick={(e) => { e.stopPropagation(); setPointsDevice(d); }}>▤</button>
-                  <button className="mini" onClick={(e) => { e.stopPropagation(); removeDevice(d); }}>×</button>
-                </li>
-              ))}
-            </ul>
-            <button className="btn" onClick={openAddDevice} disabled={!project}>+ 添加设备</button>
-            <div className="node group">POUs</div>
-            <ul className="list">
-              {pous.map((p) => (
-                <li key={p.id} className={pou?.id === p.id ? 'selected' : ''} onClick={() => selectPou(p)}>
-                  <span className="name">{p.name}</span>
-                  <span className="chip">{p.kind}</span>
+                <li key={p.id}>
+                  <div className={`tree-row project ${project?.id === p.id ? 'selected' : ''}`} onClick={() => selectProject(p)}>
+                    <span className="tree-caret">{project?.id === p.id ? '▾' : '▸'}</span>
+                    <span className="tree-ico">▣</span><span className="name">{p.name}</span>
+                  </div>
+                  {project?.id === p.id && (
+                    <div className="tree-children">
+                      <div className="tree-group"><span>▾ 设备</span><span className="badge">{devices.length}</span>
+                        <button className="mini" title="添加设备" onClick={openAddDevice}>＋</button>
+                      </div>
+                      {devices.map((d) => (
+                        <div key={d.id} className="tree-row device" onClick={() => openEditDevice(d)} onContextMenu={(e) => { e.preventDefault(); openEditDevice(d); }}>
+                          <span className="tree-ico">◈</span><span className="name">{d.name}</span><span className="chip">{d.protocol}</span>
+                          <button className="mini" title="点表" onClick={(e) => { e.stopPropagation(); setPointsDevice(d); }}>▤</button>
+                          <button className="mini" title="删除" onClick={(e) => { e.stopPropagation(); removeDevice(d); }}>×</button>
+                        </div>
+                      ))}
+                      <div className="tree-group"><span>▾ POU</span><span className="badge">{pous.length}</span></div>
+                      {pous.map((p2) => (
+                        <div key={p2.id} className={`tree-row pou ${pou?.id === p2.id ? 'selected' : ''}`} onClick={() => selectPou(p2)}>
+                          <span className="tree-ico">{p2.kind === 'PROGRAM' ? '▤' : 'ƒ'}</span><span className="name">{p2.name}</span><span className="chip">{p2.kind}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
           </div>
         </aside>
-        <section className="editor-area">
-          <div className="tabs">
-            <span className="tab-meta">{pou ? `${pou.name} [${pou.kind}]` : '未选择 POU'}</span>
+
+        <div className="splitter" onPointerDown={(e) => startResize('left', e)} />
+        <section className="wb-center">
+          <div className="wb-tabs">
+            {openPous.map((t) => (
+              <div key={t.id} className={`wb-tab ${pou?.id === t.id ? 'active' : ''}`} onClick={() => selectPou(t)}>
+                <span>{t.name} <em>[{t.kind}]</em></span>
+                {dirtyIds.includes(t.id) && <span className="dirty-dot" title="未保存">●</span>}
+                <button className="tab-x" onClick={(e) => { e.stopPropagation(); closeTab(t); }}>×</button>
+              </div>
+            ))}
+            {openPous.length === 0 && <span className="tab-empty">无打开对象</span>}
           </div>
-          <div className="editor-body">
-            {pou ? (
-              <StEditor value={pou.body} errorLine={errorLine} onChange={(v) => setPou({ ...pou, body: v })} />
-            ) : <div className="empty">选择或新建 POU</div>}
+          <div className="wb-editor">
+            {pou ? <StEditor value={pou.body} errorLine={errorLine} onChange={(v) => { setPou({ ...pou, body: v }); markDirty(); }} /> : <div className="empty">在左侧选择 POU</div>}
           </div>
-          <div className="bottom">
-            <div className="bottom-tabs"><button className="on">诊断</button></div>
-            <div className="msglist">
-              {diags.length === 0 && <div className="empty">无诊断</div>}
-              {diags.map((d, i) => (
-                <div key={i} className={`msg ${d.severity === 0 ? 'error' : 'warn'}`}
-                     style={{ cursor: 'pointer' }} onClick={() => setErrorLine(d.line)}>
-                  <span className="ts">{d.line}:{d.col}</span>
-                  <span>{d.code}: {d.message}</span>
-                </div>
-              ))}
+          <div className="wb-bottom">
+            <div className="wb-bottom-tabs">
+              <button className={bottomTab === 'messages' ? 'on' : ''} onClick={() => setBottomTab('messages')}>编译消息 <span className="badge">{messages.length}</span></button>
+              <button className={bottomTab === 'diagnostics' ? 'on' : ''} onClick={() => setBottomTab('diagnostics')}>诊断 <span className="badge">{diags.length}</span></button>
+              <button className={bottomTab === 'online' ? 'on' : ''} onClick={() => setBottomTab('online')}>在线值</button>
+              <span className="spacer" />
+              <span className="muted">{io ? '控制器在线' : '控制器离线'} · 1.5s</span>
             </div>
+            <div className="wb-bottom-body">{renderBottom()}</div>
           </div>
         </section>
-        <aside className="inspector">
-          <div className="pane-head">变量表</div>
+        <div className="splitter" onPointerDown={(e) => startResize('right', e)} />
+
+        <aside className="wb-inspector">
+          <div className="wb-pane-tabs">
+            <button className={inspectorTab === 'properties' ? 'on' : ''} onClick={() => setInspectorTab('properties')}>属性</button>
+            <button className={inspectorTab === 'variables' ? 'on' : ''} onClick={() => setInspectorTab('variables')}>变量</button>
+          </div>
           <div className="inspector-scroll">
-            {variables.length === 0 && <div className="empty">无变量</div>}
-            <button className="btn" onClick={addVar} style={{ marginBottom: 6 }}>+ 变量</button>
-            <button className="btn" onClick={saveVariables} disabled={busy || !pou} style={{ marginBottom: 6 }}>保存变量表</button>
-            {variables.length > 0 && (
-              <table className="table">
-                <thead><tr><th>名称</th><th>类型</th><th>作用域</th><th>绑定/来源</th><th>控制器目标</th><th>值</th><th>初值</th><th>注释</th><th>R</th><th></th></tr></thead>
-                <tbody>
-                  {variables.map((v, i) => (
-                    <tr key={v.id}>
-                      <td><input className="input" style={{ width: 70 }} value={v.name}
-                                 onChange={(e) => patchVar(i, { name: e.target.value })}
-                                 onBlur={() => showRefs(v.name)} /></td>
-                      <td>
-                        <select className="input" value={v.type} onChange={(e) => patchVar(i, { type: e.target.value })}>
-                          {['BOOL', 'INT', 'DINT', 'REAL', 'LREAL', 'TIME', 'STRING'].map((t) => <option key={t}>{t}</option>)}
-                        </select>
-                      </td>
-                      <td>
-                        <select className="input" value={v.scope} onChange={(e) => patchVar(i, { scope: e.target.value })}>
-                          {['VAR_INPUT', 'VAR_OUTPUT', 'VAR_IN_OUT', 'VAR'].map((t) => <option key={t}>{t}</option>)}
-                        </select>
-                      </td>
-                      <td>
-                        <select className="input" value={v.binding ?? ''}
-                                onChange={(e) => patchVar(i, { binding: e.target.value })}>
-                          <option value="">—</option>
-                          {bindingOptions(v).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                        </select>
-                      </td>
-                      <td>
-                        <select className="input" value={v.target ?? ''} disabled={v.scope !== 'VAR_INPUT'}
-                                onChange={(e) => patchVar(i, { target: e.target.value })}>
-                          <option value="">—</option>
-                          {(v.type.toUpperCase() === 'BOOL'
-                            ? Array.from({ length: 16 }, (_, k) => `DO${k}`)
-                            : Array.from({ length: 8 }, (_, k) => `AO${k}`)
-                          ).map((p) => <option key={p}>{p}</option>)}
-                        </select>
-                      </td>
-                      <td>{online[v.name]?.quality === 'good' ? online[v.name].value.toFixed(3) : (online[v.name]?.quality ?? '-')}</td>
-                      <td><input className="input" style={{ width: 50 }} value={v.init ?? ''}
-                                 onChange={(e) => patchVar(i, { init: e.target.value })} /></td>
-                      <td><input className="input" style={{ width: 70 }} value={v.comment ?? ''}
-                                 onChange={(e) => patchVar(i, { comment: e.target.value })} /></td>
-                      <td><input type="checkbox" checked={!!v.retain}
-                                 onChange={(e) => patchVar(i, { retain: e.target.checked })} /></td>
-                      <td><button className="mini" onClick={() => removeVar(i)}>×</button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            <h4>控制器在线值</h4>
-            {!io && <div className="empty">未连接控制器</div>}
-            {io && (
-              <table className="table">
-                <thead><tr><th>点</th><th>值</th></tr></thead>
-                <tbody>
-                  {Array.from({ length: 8 }, (_, i) => (
-                    <tr key={`ao${i}`}><td>AO{i}</td><td>{io.ao?.[i]?.toFixed(3) ?? '-'}</td></tr>
-                  ))}
-                  {Array.from({ length: 8 }, (_, i) => (
-                    <tr key={`ai${i}`}><td>AI{i}</td><td>{io.ai?.[i]?.toFixed(3) ?? '-'}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            {refs.length > 0 && (
-              <>
-                <h4>引用</h4>
-                {refs.map((r, i) => (
-                  <div key={i} className="msg" style={{ cursor: 'pointer' }} onClick={() => setErrorLine(r.line)}>
-                    <span className="ts">{r.pouName}:{r.line}</span> {r.text}
-                  </div>
-                ))}
-              </>
-            )}
+            {inspectorTab === 'properties' ? renderProperties() : renderVariables()}
           </div>
         </aside>
-      </main>
+      </div>
+
+      <footer className="wb-status">
+        <span className={`status-dot ${io ? 'online' : ''}`} />
+        <span>{io ? '控制器在线' : '控制器离线'}</span>
+        <span>周期 1.5s</span>
+        <span className="sepv">|</span>
+        <span>{project?.name ?? '无项目'}</span>
+        <span>{pou ? `${pou.name} [${pou.kind}]` : '无对象'}</span>
+        <span className="spacer" />
+        {dirtyIds.length > 0 && <span className="dirty-hint">未保存</span>}
+        <span>{token ? (role || '已登录') : '本地模式'}</span>
+        <span>v0.2.5</span>
+        <span className="mono">{api.base}</span>
+      </footer>
+
+      {loginOpen && (
+        <div className="modal-mask">
+          <div className="modal">
+            <div className="modal-title">平台登录</div>
+            <label>用户名<input className="input" value={username} onChange={(e) => setUsername(e.target.value)} /></label>
+            <label>密码<input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+            <div className="modal-actions">
+              <button className="btn" onClick={() => setLoginOpen(false)}>取消</button>
+              <button className="btn primary" onClick={loginPlatform}>登录</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {deviceOpen && (
         <DeviceDialog device={deviceDraft} onSave={saveDevice} onCancel={() => setDeviceOpen(false)} />
       )}
