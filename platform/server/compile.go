@@ -31,10 +31,11 @@ func (a *API) compileSignature(projectID string) string {
 func (a *API) compileProject(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	sig := a.compileSignature(id)
+	force := r.URL.Query().Get("force") == "1"
 	a.compileMu.Lock()
 	cached, ok := a.compileCache[id]
 	a.compileMu.Unlock()
-	if ok && cached.Signature == sig {
+	if !force && ok && cached.Signature == sig {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("X-Compile-Cache", "hit")
 		_, _ = w.Write(cached.Body)

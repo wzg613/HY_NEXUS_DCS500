@@ -186,8 +186,8 @@ export class PlatformApi {
       `/projects/${projectId}/references?name=${encodeURIComponent(name)}`);
   }
   listSymbols(projectId: string) { return this.req<{ symbols: PlatformSymbol[] }>(`/projects/${projectId}/symbols`); }
-  compile(projectId: string) {
-    return this.req<{ ok: boolean; results: PlatformPouResult[] }>(`/projects/${projectId}/compile`, { method: 'POST', body: '{}' });
+  compile(projectId: string, force = false) {
+    return this.req<{ ok: boolean; results: PlatformPouResult[] }>(`/projects/${projectId}/compile${force ? '?force=1' : ''}`, { method: 'POST', body: '{}' });
   }
 }
 

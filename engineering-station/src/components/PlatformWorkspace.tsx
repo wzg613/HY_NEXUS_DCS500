@@ -386,11 +386,11 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
 
-  async function compile() {
+  async function compile(force = false) {
     if (!project) return;
     setBusy(true); setError(''); setMsg('');
     try {
-      const r = await api.compile(project.id);
+      const r = await api.compile(project.id, force);
       const mine: PlatformPouResult | undefined = r.results.find((x) => x.name === pou?.name);
       setDiags(mine?.diagnostics ?? []);
       const all: { pou: string; line: number; col: number; code: string; message: string; severity: number }[] = [];
@@ -578,7 +578,8 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
           <dt>API</dt><dd className="mono">{api.base}</dd>
         </dl>
         <div className="pane-actions">
-          <button className="btn" onClick={compile} disabled={!project || busy}>编译项目</button>
+          <button className="btn" onClick={() => void compile()} disabled={!project || busy}>编译项目</button>
+          <button className="btn" onClick={() => void compile(true)} disabled={!project || busy}>强制重编</button>
           <button className="btn" onClick={download} disabled={!pkg}>导出 .nsc</button>
         </div>
       </div>
@@ -695,7 +696,8 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
           <button className="btn" onClick={() => setSearchOpen(true)} disabled={!project}>搜索</button>
         </div>
         <div className="cmd-group"><span className="cmd-label">构建</span>
-          <button className="btn primary" onClick={compile} disabled={!project || busy}>编译项目</button>
+          <button className="btn primary" onClick={() => void compile()} disabled={!project || busy}>编译项目</button>
+          <button className="btn" onClick={() => void compile(true)} disabled={!project || busy} title="忽略缓存">重编</button>
           <button className="btn" onClick={download} disabled={!pkg}>下载 .nsc</button>
           <button className="btn primary" onClick={downloadToController} disabled={!pou || busy}>下载到控制器</button>
         </div>

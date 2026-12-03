@@ -330,3 +330,9 @@ login/workbench E2E PASS
   新建 POU 可选 ST/FBD；
 - 单测覆盖 FBD 图→ST→编译器 IR。
 - 说明：FBD 图保存为 JSON 字符串；编译器只接受转换后的 ST。
+
+### Phase 2 补充：强制重编
+
+- `POST /projects/{id}/compile?force=1` 绕过缓存强制重编；
+- 前端提供「重编 / 强制重编」入口；
+- 单测覆盖 force=1 时缓存 miss。
