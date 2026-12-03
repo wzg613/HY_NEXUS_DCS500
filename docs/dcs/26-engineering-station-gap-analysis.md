@@ -304,3 +304,12 @@ login/workbench E2E PASS
 - `POST /projects/{id}/rename`：支持 POU 与全局标签重命名，按词边界替换所有 POU 代码；
 - 前端「搜索」对话框：结果显示位置、打开跳转、POU/标签重命名；
 - E2E 增加搜索用例。
+
+### Phase 2 补充：变量重命名与编译消息导航
+
+- `POST /projects/{id}/rename` 增加 `variable`：
+  - 同 POU 重名校验；
+  - 词边界替换声明与引用；
+  - 同步 `variables.name` 与 POU checksum；
+- 前端搜索结果中的变量也可重命名；
+- 编译消息面板增加错误/警告计数与“上一条/下一条”导航。

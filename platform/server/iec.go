@@ -288,3 +288,12 @@ func (s *Store) GetTask(id string) (Task, error) {
 	t.Enabled = en != 0
 	return t, err
 }
+
+func (s *Store) GetVariable(id string) (Variable, error) {
+	var v Variable
+	var ret int
+	err := s.db.QueryRow(`SELECT id,project_id,COALESCE(pou_id,''),name,type,scope,COALESCE(init,''),retain,COALESCE(comment,''),COALESCE(binding,''),COALESCE(target,'') FROM variables WHERE id=?`, id).
+		Scan(&v.ID, &v.ProjectID, &v.PouID, &v.Name, &v.Type, &v.Scope, &v.Init, &ret, &v.Comment, &v.Binding, &v.Target)
+	v.Retain = ret != 0
+	return v, err
+}

@@ -216,3 +216,6 @@ button { font: inherit; }
 .decl-view { flex: 1; overflow: auto; padding: 10px; font-family: ui-monospace, monospace; font-size: 12px; background: #0f1216; }
 .decl-view pre { margin: 0 0 10px; color: #c9d1d9; white-space: pre-wrap; }
 .decl-view button { margin-top: 8px; }
+
+.msg-toolbar { display: flex; align-items: center; gap: 10px; padding: 4px 10px; border-bottom: 1px solid #1d242d; font-size: 11px; }
+.msg-toolbar .warn { color: #d29922; }

@@ -31,6 +31,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [pointOpts, setPointOpts] = useState<{ value: string; label: string; bool: boolean }[]>([]);
   const [refs, setRefs] = useState<{ pouId: string; pouName: string; line: number; text: string }[]>([]);
   const [refSymbol, setRefSymbol] = useState('');
+  const [msgIndex, setMsgIndex] = useState(0);
   const [io, setIo] = useState<IoSnapshot | null>(null);
   const [online, setOnline] = useState<Record<string, { value: number; quality: string }>>({});
   const [alarms, setAlarms] = useState<{ variable: string; target: string; failures: number; error: string }[]>([]);
@@ -634,8 +635,23 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
         </div>
       );
     }
+    const errs = messages.filter((m) => m.severity === 0).length;
+    const warns = messages.length - errs;
+    function jump(dir: number) {
+      if (messages.length === 0) return;
+      const next = (msgIndex + dir + messages.length) % messages.length;
+      setMsgIndex(next);
+      void openMessage(messages[next]);
+    }
     return (
       <div className="msglist">
+        {messages.length > 0 && (
+          <div className="msg-toolbar">
+            <span className="err">错误 {errs}</span><span className="warn">警告 {warns}</span>
+            <button className="mini" onClick={() => jump(-1)}>上一条</button>
+            <button className="mini" onClick={() => jump(1)}>下一条</button>
+          </div>
+        )}
         {messages.length === 0 && <div className="empty">编译后在此显示消息</div>}
         {messages.map((m, i) => (
           <div key={i} className={`msg ${m.severity === 0 ? 'error' : 'warn'}`} onDoubleClick={() => openMessage(m)} onClick={() => openMessage(m)}>
@@ -862,7 +878,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       )}
       {searchOpen && project && (
         <SearchDialog project={project} onClose={() => setSearchOpen(false)}
-                      onChanged={() => { if (project) void loadProjects(); }}
+                      onChanged={() => { if (project) void selectProject(project); }}
                       onOpen={(pouId, line) => {
                         const target = pous.find((p) => p.id === pouId);
                         if (target) { void selectPou(target); setErrorLine(line); }

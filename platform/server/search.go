@@ -96,6 +96,37 @@ func (a *API) renameSymbol(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 500, "E_DB", err.Error())
 			return
 		}
+	case "variable":
+		v, err := a.store.GetVariable(in.ID)
+		if err != nil || v.ProjectID != projectID {
+			writeErr(w, 404, "E_VAR", "variable not found")
+			return
+		}
+		p, err := a.store.GetPou(v.PouID)
+		if err != nil {
+			writeErr(w, 404, "E_POU", "pou not found")
+			return
+		}
+		old = v.Name
+		vars, _ := a.store.ListVariables(v.PouID)
+		for _, x := range vars {
+			if x.ID != v.ID && x.Name == newName {
+				writeErr(w, 400, "E_RENAME", "name already used")
+				return
+			}
+		}
+		body := regexp.MustCompile(`\b`+regexp.QuoteMeta(old)+`\b`).ReplaceAllString(p.Body, newName)
+		sum := sha256.Sum256([]byte(body))
+		if _, err := a.store.db.Exec(`UPDATE pous SET body=?, checksum=? WHERE id=?`, body, hex.EncodeToString(sum[:]), p.ID); err != nil {
+			writeErr(w, 500, "E_DB", err.Error())
+			return
+		}
+		if _, err := a.store.db.Exec(`UPDATE variables SET name=? WHERE id=?`, newName, v.ID); err != nil {
+			writeErr(w, 500, "E_DB", err.Error())
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "old": old, "new": newName})
+		return
 	case "tag":
 		tags, _ := a.store.ListTags(projectID)
 		for _, t := range tags {

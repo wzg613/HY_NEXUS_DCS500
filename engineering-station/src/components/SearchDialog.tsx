@@ -49,7 +49,7 @@ export default function SearchDialog(props: {
                 <td>{h.pouName ? `${h.pouName}${h.line ? `:${h.line}` : ''}` : '-'}</td>
                 <td>
                   {h.pouId && <button className="mini" onClick={() => props.onOpen(h.pouId!, h.line ?? 1)}>打开</button>}
-                  {(h.kind === 'pou' || h.kind === 'tag') && <button className="mini" onClick={() => rename(h)}>重命名</button>}
+                  {(h.kind === 'pou' || h.kind === 'tag' || h.kind === 'variable') && <button className="mini" onClick={() => rename(h)}>重命名</button>}
                 </td>
               </tr>
             ))}
