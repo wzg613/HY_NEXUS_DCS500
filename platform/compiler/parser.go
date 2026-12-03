@@ -149,6 +149,11 @@ func (p *Parser) Parse() (*Pou, Diagnostics) {
 			pou.Stmts = append(pou.Stmts, s)
 		}
 	}
+	if len(p.diag) == 0 {
+		var ds Diagnostics
+		pou.Stmts, ds = unrollStmts(pou.Stmts)
+		p.diag = append(p.diag, ds...)
+	}
 	return pou, p.diag
 }
 
@@ -175,6 +180,43 @@ func (p *Parser) parseStmt() Stmt {
 		}
 		p.expect(TokKeyword, "END_IF")
 		return &If{Cond: cond, Then: then, Else: els}
+	}
+	if p.tok.Text == "FOR" {
+		p.next()
+		if p.tok.Kind != TokIdent {
+			p.err("E_FOR", "expect loop variable")
+			return nil
+		}
+		v := p.tok.Text
+		p.next()
+		if !p.expect(TokOp, ":=") {
+			return nil
+		}
+		from := p.parseExpr()
+		if p.tok.Text != "TO" {
+			p.err("E_FOR", "expect TO")
+			return nil
+		}
+		p.next()
+		to := p.parseExpr()
+		var by Expr = &Literal{Text: "1", IsInt: true}
+		if p.tok.Text == "BY" {
+			p.next()
+			by = p.parseExpr()
+		}
+		if p.tok.Text != "DO" {
+			p.err("E_FOR", "expect DO")
+			return nil
+		}
+		p.next()
+		var body []Stmt
+		for p.tok.Kind != TokEOF && p.tok.Text != "END_FOR" {
+			if s := p.parseStmt(); s != nil {
+				body = append(body, s)
+			}
+		}
+		p.next()
+		return &For{Var: v, From: from, To: to, By: by, Body: body}
 	}
 	if p.tok.Kind != TokIdent {
 		p.err("E_STMT", "expect statement, got "+p.tok.Text)

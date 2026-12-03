@@ -69,10 +69,18 @@ type If struct {
 	Then []Stmt
 	Else []Stmt
 }
+type For struct {
+	Var  string
+	From Expr
+	To   Expr
+	By   Expr
+	Body []Stmt
+}
 type ExprStmt struct{ Expr Expr }
 
 func (*Assign) stmt()   {}
 func (*If) stmt()       {}
+func (*For) stmt()      {}
 func (*ExprStmt) stmt() {}
 
 type Pou struct {
