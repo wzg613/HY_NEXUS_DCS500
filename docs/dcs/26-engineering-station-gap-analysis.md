@@ -265,3 +265,13 @@ server go test PASS
 tsc/build PASS
 login/workbench E2E PASS
 ```
+
+### Phase 1 补充：实例 DB 编译与校验
+
+- 编译器 `CompileProjectWithModel` 接收实例 DB 声明，自动注入 PROGRAM 变量并按 FB 内联展开；
+- 服务端编译/下载从 `INSTANCE_DB + instance_of` 生成实例声明，INSTANCE_DB 不参与源码解析；
+- 校验：
+  - instance DB 必须指向同项目 FUNCTION_BLOCK；
+  - 任务：周期 1–60000ms、优先级≥1、程序必须为 PROGRAM；
+  - 全局标签绑定设备点需同项目、类型兼容、一个点不可重复映射。
+- 编译单元测试：`TestInstanceDBExpansion`。

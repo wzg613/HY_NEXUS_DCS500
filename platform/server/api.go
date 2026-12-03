@@ -150,6 +150,10 @@ func (a *API) createPou(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.ProjectID = r.PathValue("id")
+	if err := a.validatePou(p); err != nil {
+		writeErr(w, 400, "E_POU", err.Error())
+		return
+	}
 	out, err := a.store.CreatePou(p)
 	if err != nil {
 		writeErr(w, 400, "E_POU", err.Error())
@@ -165,6 +169,15 @@ func (a *API) updatePou(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.ID = r.PathValue("id")
+	if p.ProjectID == "" {
+		if old, err := a.store.GetPou(p.ID); err == nil {
+			p.ProjectID = old.ProjectID
+		}
+	}
+	if err := a.validatePou(p); err != nil {
+		writeErr(w, 400, "E_POU", err.Error())
+		return
+	}
 	out, err := a.store.UpdatePou(p)
 	if err != nil {
 		writeErr(w, 400, "E_POU", err.Error())
@@ -249,4 +262,18 @@ func cors(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (a *API) validatePou(p Pou) error {
+	if p.Kind != "INSTANCE_DB" {
+		return nil
+	}
+	if p.InstanceOf == "" {
+		return errTag("instance DB requires instanceOf")
+	}
+	fb, err := a.store.GetPou(p.InstanceOf)
+	if err != nil || fb.ProjectID != p.ProjectID || fb.Kind != "FUNCTION_BLOCK" {
+		return errTag("instanceOf must be FUNCTION_BLOCK in project")
+	}
+	return nil
 }
