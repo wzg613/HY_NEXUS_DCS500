@@ -86,6 +86,7 @@ func (a *API) downloadProject(w http.ResponseWriter, r *http.Request) {
 	}
 	var pkg []byte
 	var pkgPou string
+	targetBody := ""
 	for _, res := range results {
 		if res.Pou == nil || res.Pou.Kind != "PROGRAM" {
 			continue
@@ -105,6 +106,12 @@ func (a *API) downloadProject(w http.ResponseWriter, r *http.Request) {
 	if pkg == nil {
 		writeErr(w, 400, "E_COMPILE", "no PROGRAM to download")
 		return
+	}
+	for _, p := range pous {
+		if p.Name == pkgPou {
+			targetBody = p.Body
+			break
+		}
 	}
 	vars := []Variable{}
 	for _, p := range pous {
@@ -134,13 +141,21 @@ func (a *API) downloadProject(w http.ResponseWriter, r *http.Request) {
 		if len(pkg) > 28 {
 			crc = crc32.ChecksumIEEE(pkg[28 : 28+int(binaryLE32(pkg[20:24]))])
 		}
+		diff := []DiffLine{}
+		baselineAt := ""
+		if base, ok := a.store.GetBaseline(r.PathValue("id"), pkgPou); ok {
+			diff = diffLines(base.Body, targetBody)
+			baselineAt = base.UpdatedAt
+		}
 		writeJSON(w, 200, map[string]any{
 			"ok": true, "pou": pkgPou, "inputs": len(ins), "outputs": len(outs),
 			"packageBytes": len(pkg), "crc": crc, "controller": active,
+			"diff": diff, "baselineAt": baselineAt,
 		})
 		return
 	}
 	if status, body := loadBindActivate(pkg, ins, outs); status != 200 {
+		a.store.LogEvent(r.PathValue("id"), "download", "error", "download failed: "+string(body))
 		writeErr(w, status, "E_CTRL", string(body))
 		return
 	}
@@ -148,6 +163,11 @@ func (a *API) downloadProject(w http.ResponseWriter, r *http.Request) {
 		ID int `json:"id"`
 	}
 	_ = ctrl
+	crc := uint32(0)
+	if len(pkg) > 28 {
+		crc = crc32.ChecksumIEEE(pkg[28 : 28+int(binaryLE32(pkg[20:24]))])
+	}
+	_ = a.store.SaveBaseline(r.PathValue("id"), pkgPou, targetBody, crc)
 	a.store.LogEvent(r.PathValue("id"), "download", "info", "download activated pou="+pkgPou)
 	writeJSON(w, 200, map[string]any{
 		"ok": true, "pou": pkgPou, "inputs": len(ins), "outputs": len(outs),

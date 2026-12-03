@@ -255,3 +255,8 @@ button { font: inherit; }
 .features .chip { margin-right: 2px; }
 
 .fbd-note { background: #1f2933; border: 1px dashed #4b5563; color: #c9d1d9; padding: 6px 10px; border-radius: 4px; font-size: 12px; max-width: 220px; }
+
+.diff-view { max-height: 220px; overflow: auto; border: 1px solid #232a33; padding: 6px; margin-top: 8px; font-family: ui-monospace, monospace; font-size: 11px; }
+.diff-line { white-space: pre-wrap; padding: 1px 4px; }
+.diff-line.add { background: #1f6f3a44; color: #7ee787; }
+.diff-line.del { background: #8b2e2e44; color: #ffa198; }

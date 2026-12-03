@@ -1188,6 +1188,17 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
                   {(() => { const a = (preview.controller?.slots ?? []).find((s: any) => s.active)?.crc; return a !== undefined && a === preview.crc ? '（相同）' : '（不同）'; })()}</td></tr>
               </tbody>
             </table>
+            {(preview.diff ?? []).length > 0 && (
+              <div className="diff-view">
+                <div className="modal-title" style={{ marginTop: 8 }}>与上次下载的差异</div>
+                {(preview.diff ?? []).map((d: any, i: number) => (
+                  <div key={i} className={`diff-line ${d.kind}`}>
+                    <span className="ts">{d.kind === 'add' ? '+' : d.kind === 'del' ? '-' : ' '}</span>
+                    <span>{d.text}</span>
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="modal-actions"><button className="btn" onClick={() => setPreview(null)}>关闭</button></div>
           </div>
         </div>

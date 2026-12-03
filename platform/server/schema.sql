@@ -185,3 +185,12 @@ CREATE TABLE IF NOT EXISTS event_log (
   severity TEXT NOT NULL,
   message TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS download_baseline (
+  project_id TEXT NOT NULL,
+  pou_name TEXT NOT NULL,
+  body TEXT NOT NULL,
+  crc INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(project_id, pou_name)
+);
