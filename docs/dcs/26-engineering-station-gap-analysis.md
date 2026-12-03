@@ -275,3 +275,13 @@ login/workbench E2E PASS
   - 任务：周期 1–60000ms、优先级≥1、程序必须为 PROGRAM；
   - 全局标签绑定设备点需同项目、类型兼容、一个点不可重复映射。
 - 编译单元测试：`TestInstanceDBExpansion`。
+
+## 13. Phase 2 进展（2026-12-03）
+
+- 新增底部“交叉引用”页：显示符号、POU:行、代码片段；
+- 变量表每行“⌕”与命令栏“引用”触发查询；
+- 点击/双击引用跳转到对应 POU 行；
+- 后端复用 `GET /projects/{id}/references?name=`；
+- 截图：`engineering-phase2-xref.png`。
+
+验证：tsc/build PASS；login/platform/workbench E2E 3 passed。

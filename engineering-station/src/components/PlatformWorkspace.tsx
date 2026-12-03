@@ -27,7 +27,8 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [deviceOpen, setDeviceOpen] = useState(false);
   const [pointsDevice, setPointsDevice] = useState<PlatformDevice | null>(null);
   const [pointOpts, setPointOpts] = useState<{ value: string; label: string; bool: boolean }[]>([]);
-  const [refs, setRefs] = useState<{ pouName: string; line: number; text: string }[]>([]);
+  const [refs, setRefs] = useState<{ pouId: string; pouName: string; line: number; text: string }[]>([]);
+  const [refSymbol, setRefSymbol] = useState('');
   const [io, setIo] = useState<IoSnapshot | null>(null);
   const [online, setOnline] = useState<Record<string, { value: number; quality: string }>>({});
   const [alarms, setAlarms] = useState<{ variable: string; target: string; failures: number; error: string }[]>([]);
@@ -55,7 +56,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [dirtyIds, setDirtyIds] = useState<string[]>([]);
   const dirty = !!pou && dirtyIds.includes(pou.id);
   const [messages, setMessages] = useState<{ pou: string; line: number; col: number; code: string; message: string; severity: number }[]>([]);
-  const [bottomTab, setBottomTab] = useState<'messages' | 'diagnostics' | 'online'>('messages');
+  const [bottomTab, setBottomTab] = useState<'messages' | 'diagnostics' | 'online' | 'references'>('messages');
   const [inspectorTab, setInspectorTab] = useState<'properties' | 'variables'>('variables');
   const [leftW, setLeftW] = useState(() => Number(localStorage.getItem('wb.left') ?? 260));
   const [rightW, setRightW] = useState(() => Number(localStorage.getItem('wb.right') ?? 420));
@@ -245,7 +246,15 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     try {
       const r = await api.references(project.id, name);
       setRefs(r.references ?? []);
+      setRefSymbol(name);
+      setBottomTab('references');
     } catch (e) { setError((e as Error).message); }
+  }
+
+  async function openRef(r: { pouId: string; pouName: string; line: number }) {
+    const target = pous.find((p) => p.id === r.pouId || p.name === r.pouName);
+    if (target && target.id !== pou?.id) await selectPou(target);
+    setErrorLine(r.line);
   }
 
   async function newProject() {
@@ -452,9 +461,10 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
             <tbody>
               {variables.map((v, i) => (
                 <tr key={v.id}>
-                  <td><input className="input" value={v.name}
+                  <td><div style={{ display: 'flex', gap: 2 }}><input className="input" value={v.name}
                              onChange={(e) => patchVar(i, { name: e.target.value })}
-                             onBlur={() => showRefs(v.name)} /></td>
+                             onBlur={() => showRefs(v.name)} />
+                    <button className="mini" title="查找引用" onClick={() => void showRefs(v.name)}>⌕</button></div></td>
                   <td>
                     <select className="input" value={v.type} onChange={(e) => patchVar(i, { type: e.target.value })}>
                       {['BOOL', 'INT', 'DINT', 'REAL', 'LREAL', 'TIME', 'STRING'].map((t) => <option key={t}>{t}</option>)}
@@ -565,6 +575,22 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   }
 
   function renderBottom() {
+    if (bottomTab === 'references') {
+      return (
+        <div className="msglist">
+          <div className="pane-actions" style={{ padding: '4px 10px' }}>
+            <span className="muted">符号：{refSymbol || '-'}</span>
+            <button className="btn" onClick={() => showRefs(pou?.name ?? '')} disabled={!pou}>查找当前 POU 引用</button>
+          </div>
+          {refs.length === 0 && <div className="empty">无引用</div>}
+          {refs.map((r, i) => (
+            <div key={i} className="msg" onDoubleClick={() => void openRef(r)} onClick={() => void openRef(r)}>
+              <span className="ts">{r.pouName}:{r.line}</span><span>{r.text}</span>
+            </div>
+          ))}
+        </div>
+      );
+    }
     if (bottomTab === 'online') {
       return (
         <div className="online-grid">
@@ -639,6 +665,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
         <div className="cmd-group"><span className="cmd-label">编辑</span>
           <button className="btn" onClick={newPou} disabled={!project}>新建 POU</button>
           <button className="btn" onClick={save} disabled={!pou || busy}>保存</button>
+          <button className="btn" onClick={() => void showRefs(pou?.name ?? '')} disabled={!pou}>引用</button>
         </div>
         <div className="cmd-group"><span className="cmd-label">构建</span>
           <button className="btn primary" onClick={compile} disabled={!project || busy}>编译项目</button>
@@ -741,6 +768,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
               <button className={bottomTab === 'messages' ? 'on' : ''} onClick={() => setBottomTab('messages')}>编译消息 <span className="badge">{messages.length}</span></button>
               <button className={bottomTab === 'diagnostics' ? 'on' : ''} onClick={() => setBottomTab('diagnostics')}>诊断 <span className="badge">{diags.length}</span></button>
               <button className={bottomTab === 'online' ? 'on' : ''} onClick={() => setBottomTab('online')}>在线值</button>
+              <button className={bottomTab === 'references' ? 'on' : ''} onClick={() => setBottomTab('references')}>交叉引用 <span className="badge">{refs.length}</span></button>
               <span className="spacer" />
               <span className="muted">{io ? '控制器在线' : '控制器离线'} · 1.5s</span>
               <button className="mini" title={collapsed.bottom ? '展开面板' : '折叠面板'} onClick={() => setCollapsed({ ...collapsed, bottom: !collapsed.bottom })}>{collapsed.bottom ? '▴' : '▾'}</button>
