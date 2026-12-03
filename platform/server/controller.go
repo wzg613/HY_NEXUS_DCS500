@@ -121,6 +121,20 @@ func (a *API) downloadProject(w http.ResponseWriter, r *http.Request) {
 			outs = append(outs, v.Binding)
 		}
 	}
+	if r.URL.Query().Get("preview") == "1" {
+		active := any(nil)
+		if raw, _, err := ctrlGet("/ctrl/program/state"); err == nil {
+			var st map[string]any
+			if json.Unmarshal(raw, &st) == nil {
+				active = st
+			}
+		}
+		writeJSON(w, 200, map[string]any{
+			"ok": true, "pou": pkgPou, "inputs": len(ins), "outputs": len(outs),
+			"packageBytes": len(pkg), "controller": active,
+		})
+		return
+	}
 	if status, body := loadBindActivate(pkg, ins, outs); status != 200 {
 		writeErr(w, status, "E_CTRL", string(body))
 		return
@@ -222,3 +236,29 @@ func (a *API) controllerVars(w http.ResponseWriter, r *http.Request) {
 }
 
 func readAllBody(r *http.Request) ([]byte, error) { return io.ReadAll(r.Body) }
+
+func (a *API) controllerDebug(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		body, status, err := ctrlGet("/ctrl/program/debug")
+		if err != nil {
+			writeErr(w, 502, "E_CTRL", err.Error())
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write(body)
+		return
+	}
+	var body []byte
+	if r.Body != nil {
+		body, _ = readAllBody(r)
+	}
+	rb, status, err := ctrlPost("/ctrl/program/debug", body)
+	if err != nil {
+		writeErr(w, 502, "E_CTRL", err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(rb)
+}

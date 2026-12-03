@@ -139,6 +139,24 @@ HttpReply ProgramHttpServer::Handle(const std::string& method, const std::string
   }
 
 
+  if (method == "GET" && path == "/ctrl/program/debug") {
+    std::ostringstream os;
+    os << "{\"paused\":" << (debug_ != nullptr && debug_->paused.load() ? "true" : "false")
+       << ",\"scans\":" << (debug_ != nullptr ? debug_->scans.load() : 0) << '}';
+    r.status = 200; r.body = os.str(); return r;
+  }
+
+  if (method == "POST" && path == "/ctrl/program/debug") {
+    if (debug_ == nullptr) { r.status = 503; r.body = JsonError("E_DEBUG", "debug not available"); return r; }
+    std::string action;
+    if (!JsonString(body, "action", &action)) { r.status = 400; r.body = JsonError("E_DEBUG", "action required"); return r; }
+    if (action == "pause") { debug_->paused.store(true); }
+    else if (action == "resume") { debug_->paused.store(false); debug_->step.store(false); }
+    else if (action == "step") { debug_->paused.store(false); debug_->step.store(true); }
+    else { r.status = 400; r.body = JsonError("E_DEBUG", "unknown action"); return r; }
+    r.status = 200; r.body = "{\"ok\":true}"; return r;
+  }
+
   if (method == "GET" && path == "/ctrl/program/vars") {
     Program* p = store_->Current();
     std::ostringstream os;

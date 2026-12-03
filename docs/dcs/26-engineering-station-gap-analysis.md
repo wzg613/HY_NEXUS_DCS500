@@ -521,3 +521,16 @@ login/workbench E2E PASS
   - 启动/激活时恢复元数据与强制；
 - 实测控制器重启后 `count=7` 仍为 forced；
 - C++ 新增 Ctrl24 覆盖 Store 重启恢复。
+
+### 调试暂停/单步与下载前比较
+
+- 控制器新增 `/ctrl/program/debug`：
+  - GET：paused/scans；
+  - POST action=pause/resume/step；
+  - 暂停时扫描线程不执行程序、输出保持；
+  - step 执行一次扫描后自动暂停；
+- 平台代理 `/api/v1/ctrl/debug`，监视表提供暂停/继续/单步；
+- `POST /download?preview=1` 只编译不下载，返回新包 IO/大小与控制器活动槽；
+- 前端「比较」显示新包与当前活动程序 IO；
+- 实测 scans 暂停不增长，step +1；
+- 说明：指令级断点尚未实现，当前单步为“单扫描”。

@@ -68,6 +68,9 @@ export class PlatformApi {
     return this.req<{ ok: boolean; pou: string; inputs: number; outputs: number; package: string }>(
       `/projects/${projectId}/download`, { method: 'POST', body: JSON.stringify({ pouName }) });
   }
+  downloadPreview(projectId: string, pouName: string) {
+    return this.req<any>(`/projects/${projectId}/download?preview=1`, { method: 'POST', body: JSON.stringify({ pouName }) });
+  }
   exportProject(projectId: string) {
     return this.req<unknown>(`/projects/${projectId}/export`);
   }
@@ -141,6 +144,10 @@ export class PlatformApi {
     return this.req<{ id: string }>('/users', { method: 'POST', body: JSON.stringify(u) });
   }
   deleteUser(id: string) { return this.req<{ ok: boolean }>(`/users/${id}`, { method: 'DELETE' }); }
+  debugState() { return this.req<{ paused: boolean; scans: number }>(`/ctrl/debug`); }
+  debugAction(action: 'pause' | 'resume' | 'step') {
+    return this.req<{ ok: boolean }>(`/ctrl/debug`, { method: 'POST', body: JSON.stringify({ action }) });
+  }
   controllerVars() {
     return this.req<{ active: number; vars: { name: string; type: number; scope: number; index: number; value: number; writable: boolean; forced: boolean }[] }>(`/ctrl/vars`);
   }

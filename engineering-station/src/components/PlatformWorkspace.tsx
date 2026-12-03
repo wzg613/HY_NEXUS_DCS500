@@ -39,6 +39,8 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [watchVals, setWatchVals] = useState<Record<string, string>>({});
   const [ctrlVars, setCtrlVars] = useState<Record<string, { value: number; forced: boolean }>>({});
   const [ctrlVarsOk, setCtrlVarsOk] = useState(true);
+  const [debug, setDebug] = useState<{ paused: boolean; scans: number }>({ paused: false, scans: 0 });
+  const [preview, setPreview] = useState<any>(null);
   const [msgIndex, setMsgIndex] = useState(0);
   const [io, setIo] = useState<IoSnapshot | null>(null);
   const [online, setOnline] = useState<Record<string, { value: number; quality: string }>>({});
@@ -152,6 +154,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     async function tick() {
       try {
         const cvp = api.controllerVars().then((r) => { setCtrlVarsOk(true); return r; }).catch(() => { setCtrlVarsOk(false); return { vars: [] as { name: string; value: number; forced: boolean }[] }; });
+        api.debugState().then(setDebug).catch(() => undefined);
         const [v, o, al, cv] = await Promise.all([ctrlApi.io(), api.online(project!.id), api.alarms(project!.id), cvp]);
         if (stop) return;
         setIo(v);
@@ -451,6 +454,12 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     } catch (e) { setError(`下载失败：${(e as Error).message}`); } finally { setBusy(false); }
   }
 
+  async function compareDownload() {
+    if (!project) return;
+    try { setPreview(await api.downloadPreview(project.id, pou?.name ?? '')); }
+    catch (e) { setError(`比较失败：${(e as Error).message}`); }
+  }
+
   function download() {
     if (!pkg) return;
     const bin = atob(pkg);
@@ -705,6 +714,11 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       return (
         <div className="msglist">
           <div className="pane-actions" style={{ padding: '4px 10px' }}>
+            <span className="muted">扫描 {debug.scans}</span>
+            <button className="mini" onClick={async () => { try { await api.debugAction('pause'); setDebug((d) => ({ ...d, paused: true })); } catch (e) { setError((e as Error).message); } }}>暂停</button>
+            <button className="mini" onClick={async () => { try { await api.debugAction('resume'); setDebug((d) => ({ ...d, paused: false })); } catch (e) { setError((e as Error).message); } }}>继续</button>
+            <button className="mini" onClick={async () => { try { await api.debugAction('step'); setDebug((d) => ({ ...d, paused: false })); } catch (e) { setError((e as Error).message); } }}>单步</button>
+            {debug.paused && <span className="chip">PAUSED</span>}
             <select className="input" value={watchAdd} onChange={(e) => setWatchAdd(e.target.value)}>
               <option value="">选择变量…</option>
               {variables.map((v) => <option key={v.id} value={v.name}>{v.name}</option>)}
@@ -864,6 +878,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
           <button className="btn" onClick={() => void compile(true)} disabled={!project || busy} title="忽略缓存">重编</button>
           <button className="btn" onClick={download} disabled={!pkg}>下载 .nsc</button>
           <button className="btn primary" onClick={downloadToController} disabled={!pou || busy}>下载到控制器</button>
+          <button className="btn" onClick={compareDownload} disabled={!pou || busy}>比较</button>
         </div>
         <div className="cmd-group"><span className="cmd-label">管理</span>
           <button className="btn" onClick={() => setVersionsOpen(true)} disabled={!project}>版本</button>
@@ -1147,6 +1162,23 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
 
       {deviceOpen && (
         <DeviceDialog device={deviceDraft} onSave={saveDevice} onCancel={() => setDeviceOpen(false)} />
+      )}
+      {preview && (
+        <div className="modal-mask">
+          <div className="modal" style={{ width: 520 }}>
+            <div className="modal-title">下载前比较</div>
+            <table className="table">
+              <tbody>
+                <tr><th>程序</th><td>{preview.pou}</td></tr>
+                <tr><th>新包输入/输出</th><td>{preview.inputs} / {preview.outputs}</td></tr>
+                <tr><th>新包大小</th><td>{preview.packageBytes} B</td></tr>
+                <tr><th>控制器活动 ID</th><td>{preview.controller?.active ?? '-'}</td></tr>
+                <tr><th>控制器槽位</th><td>{(preview.controller?.slots ?? []).find((s: any) => s.active)?.input ?? '-'} 入 / {(preview.controller?.slots ?? []).find((s: any) => s.active)?.output ?? '-'} 出</td></tr>
+              </tbody>
+            </table>
+            <div className="modal-actions"><button className="btn" onClick={() => setPreview(null)}>关闭</button></div>
+          </div>
+        </div>
       )}
       {hardwareDevice && (
         <HardwareDialog device={hardwareDevice} onClose={() => setHardwareDevice(null)} />

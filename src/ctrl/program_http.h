@@ -21,6 +21,12 @@
 namespace nexus {
 namespace ctrl {
 
+struct DebugState {
+  std::atomic<bool> paused{false};
+  std::atomic<bool> step{false};
+  std::atomic<std::uint64_t> scans{0};
+};
+
 struct HttpReply {
   int status = 200;
   std::string body;
@@ -35,6 +41,7 @@ class ProgramHttpServer {
   ProgramHttpServer& operator=(const ProgramHttpServer&) = delete;
 
   void SetToken(std::string token) { token_ = std::move(token); }
+  void SetDebugState(DebugState* debug) { debug_ = debug; }
 
   bool Start(std::uint16_t port, std::string* error);
   void Stop();
@@ -49,6 +56,7 @@ class ProgramHttpServer {
   void ServeConn(int fd);
 
   ProgramStore* store_ = nullptr;
+  DebugState* debug_ = nullptr;
   std::string token_;
   int listenFd_ = -1;
   std::uint16_t port_ = 0;
