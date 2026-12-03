@@ -162,6 +162,16 @@ HttpReply ProgramHttpServer::Handle(const std::string& method, const std::string
     r.status = 200; r.body = os.str(); return r;
   }
 
+  if (method == "POST" && path.rfind("/ctrl/tasks/", 0) == 0 &&
+      path.size() >= 19 && path.substr(path.size() - 6) == "/reset") {
+    if (tasks_ == nullptr) { r.status = 503; r.body = JsonError("E_TASK", "tasks not ready"); return r; }
+    const std::string id = path.substr(12, path.size() - 12 - 6);
+    const bool ok = tasks_->ResetFault(id, 0);
+    r.status = ok ? 200 : 404;
+    r.body = ok ? "{\"ok\":true}" : JsonError("E_TASK", "unknown task");
+    return r;
+  }
+
   if ((method == "GET" || method == "POST") && path.rfind("/ctrl/tasks/", 0) == 0 &&
       path.size() >= 19 && path.substr(path.size() - 6) == "/debug") {
     if (tasks_ == nullptr) { r.status = 503; r.body = JsonError("E_TASK", "tasks not ready"); return r; }

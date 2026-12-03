@@ -82,6 +82,7 @@ export default function TasksDialog(props: { project: PlatformProject; pous: Pla
                   <button className="mini" title="暂停任务" onClick={async () => { try { await api.taskDebugAction(t.id, 'pause'); } catch (e) { setError((e as Error).message); } }}>暂停</button>
                   <button className="mini" title="继续任务" onClick={async () => { try { await api.taskDebugAction(t.id, 'resume'); } catch (e) { setError((e as Error).message); } }}>继续</button>
                   <button className="mini" title="单步任务" onClick={async () => { try { await api.taskDebugAction(t.id, 'step'); } catch (e) { setError((e as Error).message); } }}>单步</button>
+                  {status[t.id]?.fault && <button className="mini" title="复位故障" onClick={async () => { try { await api.taskReset(t.id); } catch (e) { setError((e as Error).message); } }}>复位</button>}
                   <button className="mini" title="按源码行设断点" onClick={async () => {
                     const line = Number(window.prompt('断点源码行', ''));
                     if (!Number.isFinite(line)) return;

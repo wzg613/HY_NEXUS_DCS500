@@ -189,6 +189,7 @@ export class PlatformApi {
   taskStatus() {
     return this.req<{ tasks: { id: string; name: string; periodMs: number; priority: number; enabled: boolean; paused: boolean; fault: boolean; executions: number; overruns: number; nextDueMs: number }[] }>(`/ctrl/tasks`);
   }
+  taskReset(taskId: string) { return this.req<{ ok: boolean }>(`/ctrl/tasks/${taskId}/reset`, { method: 'POST', body: '{}' }); }
   taskBreakpoint(taskId: string, pc: number, enabled: boolean) {
     return this.req<{ ok: boolean }>(`/ctrl/tasks/${taskId}/debug`, { method: 'POST', body: JSON.stringify({ action: 'break', pc, enabled }) });
   }
