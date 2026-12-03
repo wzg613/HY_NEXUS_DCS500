@@ -37,6 +37,8 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [watch, setWatch] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('wb.watch') ?? '[]'); } catch { return []; } });
   const [watchAdd, setWatchAdd] = useState('');
   const [watchVals, setWatchVals] = useState<Record<string, string>>({});
+  const [ctrlVars, setCtrlVars] = useState<Record<string, { value: number; forced: boolean }>>({});
+  const [ctrlVarsOk, setCtrlVarsOk] = useState(true);
   const [msgIndex, setMsgIndex] = useState(0);
   const [io, setIo] = useState<IoSnapshot | null>(null);
   const [online, setOnline] = useState<Record<string, { value: number; quality: string }>>({});
@@ -149,12 +151,18 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     let stop = false;
     async function tick() {
       try {
-        const [v, o, al] = await Promise.all([ctrlApi.io(), api.online(project!.id), api.alarms(project!.id)]);
+        const cvp = api.controllerVars().then((r) => { setCtrlVarsOk(true); return r; }).catch(() => { setCtrlVarsOk(false); return { vars: [] as { name: string; value: number; forced: boolean }[] }; });
+        const [v, o, al, cv] = await Promise.all([ctrlApi.io(), api.online(project!.id), api.alarms(project!.id), cvp]);
         if (stop) return;
         setIo(v);
         const map: Record<string, { value: number; quality: string }> = {};
         for (const row of o.variables ?? []) map[row.name] = { value: row.value, quality: row.quality };
-        setOnline(map);
+        const cm: Record<string, { value: number; forced: boolean }> = {};
+        for (const row of cv.vars ?? []) cm[row.name] = { value: row.value, forced: row.forced };
+        setCtrlVars(cm);
+        const merged = { ...map };
+        for (const [k, v] of Object.entries(cm)) merged[k] = { value: v.value, quality: 'good' };
+        setOnline(merged);
         setAlarms(al.alarms ?? []);
       } catch { /* 静默 */ }
     }
@@ -717,15 +725,22 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
                     <td className="num">{o?.quality === 'good' ? o.value.toFixed(3) : '-'}</td>
                     <td>{o?.quality ?? '未绑定'}</td>
                     <td>
+                      <input className="input" style={{ width: 64 }} value={watchVals[n] ?? ''}
+                             onChange={(e) => setWatchVals((m) => ({ ...m, [n]: e.target.value }))} />
                       {writable ? (
                         <>
-                          <input className="input" style={{ width: 64 }} value={watchVals[n] ?? ''}
-                                 onChange={(e) => setWatchVals((m) => ({ ...m, [n]: e.target.value }))} />
                           <button className="mini" onClick={async () => { try { await api.writePoint(parts[1], parts[2], wv()); setMsg(`写入 ${n}`); } catch (e) { setError((e as Error).message); } }}>写</button>
                           <button className="mini" onClick={async () => { try { await api.forcePoint(parts[1], parts[2], wv()); setMsg(`强制 ${n}`); } catch (e) { setError((e as Error).message); } }}>强制</button>
                           <button className="mini" onClick={async () => { try { await api.unforcePoint(parts[1], parts[2]); setMsg(`取消强制 ${n}`); } catch (e) { setError((e as Error).message); } }}>取消</button>
                         </>
-                      ) : <span className="muted">需 IO 绑定</span>}
+                      ) : ctrlVarsOk ? (
+                        <>
+                          <button className="mini" onClick={async () => { try { await api.setControllerVar(n, wv()); setMsg(`在线写 ${n}`); } catch (e) { setError((e as Error).message); } }}>写</button>
+                          <button className="mini" onClick={async () => { try { await api.setControllerVar(n, wv(), true); setMsg(`强制 ${n}`); } catch (e) { setError((e as Error).message); } }}>强制</button>
+                          <button className="mini" onClick={async () => { try { await api.setControllerVar(n, null, false, true); setMsg(`取消强制 ${n}`); } catch (e) { setError((e as Error).message); } }}>取消</button>
+                        </>
+                      ) : <span className="muted" title="控制器未升级 NSC v3 / vars API">控制器需升级</span>}
+                      {ctrlVars[n]?.forced && <span className="chip">FORCED</span>}
                     </td>
                     <td><button className="mini" onClick={() => setWatch(watch.filter((x) => x !== n))}>×</button></td></tr>
                 );

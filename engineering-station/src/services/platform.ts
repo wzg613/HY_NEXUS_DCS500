@@ -141,6 +141,16 @@ export class PlatformApi {
     return this.req<{ id: string }>('/users', { method: 'POST', body: JSON.stringify(u) });
   }
   deleteUser(id: string) { return this.req<{ ok: boolean }>(`/users/${id}`, { method: 'DELETE' }); }
+  controllerVars() {
+    return this.req<{ active: number; vars: { name: string; type: number; scope: number; index: number; value: number; writable: boolean; forced: boolean }[] }>(`/ctrl/vars`);
+  }
+  setControllerVar(name: string, value: number | null, force = false, clear = false) {
+    const body: any = { name };
+    if (value !== null) body.value = value;
+    if (force) body.force = true;
+    if (clear) body.clear = true;
+    return this.req<{ ok: boolean }>(`/ctrl/vars`, { method: 'POST', body: JSON.stringify(body) });
+  }
   diagnostics() {
     return this.req<{ version: string; uptimeSec: number; devices: number; points: number; values: number; scanMs: number; lastScan: string; controller: string; modbus: string; license: string }>('/diagnostics');
   }
