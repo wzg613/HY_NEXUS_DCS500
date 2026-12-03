@@ -71,7 +71,9 @@ func (a *API) buildExport(projectID string) (ProjectExport, error) {
 	for _, f := range a.store.projectForces(projectID) {
 		forces = append(forces, f)
 	}
-	return ProjectExport{Schema: "nexus.dcs.platform/1", Project: p, Pous: pous, Variables: vars, Devices: devices, Points: points, Forces: forces}, nil
+	tasks, _ := a.store.ListTasks(projectID)
+	tags, _ := a.store.ListTags(projectID)
+	return ProjectExport{Schema: "nexus.dcs.platform/1", Project: p, Pous: pous, Variables: vars, Devices: devices, Points: points, Forces: forces, Tasks: tasks, Tags: tags}, nil
 }
 
 func (a *API) saveVersion(w http.ResponseWriter, r *http.Request) {

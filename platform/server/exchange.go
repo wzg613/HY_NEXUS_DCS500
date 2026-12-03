@@ -17,6 +17,8 @@ type ProjectExport struct {
 	Devices   []Device      `json:"devices"`
 	Points    []DevicePoint `json:"devicePoints"`
 	Forces    []ForceRecord `json:"forces,omitempty"`
+	Tasks     []Task        `json:"tasks,omitempty"`
+	Tags      []GlobalTag   `json:"tags,omitempty"`
 }
 
 type ForceRecord struct {
@@ -63,6 +65,8 @@ func (a *API) importInto(p Project, in ProjectExport, preserveIDs bool) (Project
 	_, _ = a.store.db.Exec(`DELETE FROM device_points WHERE device_id IN (SELECT id FROM devices WHERE project_id=?)`, p.ID)
 	_, _ = a.store.db.Exec(`DELETE FROM devices WHERE project_id=?`, p.ID)
 	_, _ = a.store.db.Exec(`DELETE FROM variables WHERE project_id=?`, p.ID)
+	_, _ = a.store.db.Exec(`DELETE FROM tasks WHERE project_id=?`, p.ID)
+	_, _ = a.store.db.Exec(`DELETE FROM global_tags WHERE project_id=?`, p.ID)
 	_, _ = a.store.db.Exec(`DELETE FROM pous WHERE project_id=?`, p.ID)
 
 	idMap := map[string]string{}
@@ -134,6 +138,28 @@ func (a *API) importInto(p Project, in ProjectExport, preserveIDs bool) (Project
 		if _, _, err := a.store.UpdateVariables(pouID, vs); err != nil {
 			return p, err
 		}
+	}
+	for _, t := range in.Tags {
+		t.ID = ""
+		t.ProjectID = p.ID
+		if strings.HasPrefix(t.Binding, "dev:") {
+			parts := strings.Split(t.Binding, ":")
+			if len(parts) == 3 {
+				d, pt := devMap[parts[1]], pointMap[parts[2]]
+				if d != "" && pt != "" {
+					t.Binding = "dev:" + d + ":" + pt
+				}
+			}
+		}
+		_, _ = a.store.CreateTag(t)
+	}
+	for _, t := range in.Tasks {
+		t.ID = ""
+		t.ProjectID = p.ID
+		if pid := idMap[t.ProgramID]; pid != "" {
+			t.ProgramID = pid
+		}
+		_, _ = a.store.CreateTask(t)
 	}
 	for _, f := range in.Forces {
 		nd := devMap[f.DeviceID]

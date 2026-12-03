@@ -144,3 +144,26 @@ CREATE TABLE IF NOT EXISTS point_history (
   quality TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_point_history ON point_history(device_id, point_id, ts);
+
+CREATE TABLE IF NOT EXISTS tasks (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'cyclic',
+  interval_ms INTEGER NOT NULL DEFAULT 100,
+  priority INTEGER NOT NULL DEFAULT 1,
+  program_id TEXT,
+  enabled INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS global_tags (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL,
+  address TEXT,
+  binding TEXT,
+  comment TEXT,
+  readonly INTEGER NOT NULL DEFAULT 0,
+  retain INTEGER NOT NULL DEFAULT 0
+);

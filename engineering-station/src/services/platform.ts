@@ -49,9 +49,9 @@ export class PlatformApi {
     return this.req<PlatformProject>('/projects', { method: 'POST', body: JSON.stringify({ name }) });
   }
   listPous(projectId: string) { return this.req<{ pous: PlatformPou[] }>(`/projects/${projectId}/pous`); }
-  createPou(projectId: string, name: string, kind = 'PROGRAM', language = 'ST') {
+  createPou(projectId: string, name: string, kind = 'PROGRAM', language = 'ST', instanceOf = '') {
     return this.req<PlatformPou>(`/projects/${projectId}/pous`, {
-      method: 'POST', body: JSON.stringify({ name, kind, language, body: '' }),
+      method: 'POST', body: JSON.stringify({ name, kind, language, body: '', instanceOf }),
     });
   }
   deletePou(id: string) { return this.req<{ ok: boolean }>(`/pous/${id}`, { method: 'DELETE' }); }
@@ -154,6 +154,19 @@ export class PlatformApi {
   alarms(projectId: string) {
     return this.req<{ alarms: { variable: string; target: string; failures: number; error: string }[] }>(`/projects/${projectId}/alarms`);
   }
+  listTasks(projectId: string) { return this.req<{ tasks: PlatformTask[] }>(`/projects/${projectId}/tasks`); }
+  createTask(projectId: string, t: Partial<PlatformTask>) {
+    return this.req<PlatformTask>(`/projects/${projectId}/tasks`, { method: 'POST', body: JSON.stringify(t) });
+  }
+  updateTask(t: PlatformTask) { return this.req<PlatformTask>(`/tasks/${t.id}`, { method: 'PUT', body: JSON.stringify(t) }); }
+  deleteTask(id: string) { return this.req<{ ok: boolean }>(`/tasks/${id}`, { method: 'DELETE' }); }
+
+  listTags(projectId: string) { return this.req<{ tags: PlatformTag[] }>(`/projects/${projectId}/tags`); }
+  createTag(projectId: string, t: Partial<PlatformTag>) {
+    return this.req<PlatformTag>(`/projects/${projectId}/tags`, { method: 'POST', body: JSON.stringify(t) });
+  }
+  updateTag(t: PlatformTag) { return this.req<PlatformTag>(`/tags/${t.id}`, { method: 'PUT', body: JSON.stringify(t) }); }
+  deleteTag(id: string) { return this.req<{ ok: boolean }>(`/tags/${id}`, { method: 'DELETE' }); }
   online(projectId: string) {
     return this.req<{ ts: string; error?: string; variables: { name: string; type: string; scope: string; binding: string; value: number; ok: boolean; quality: string }[] }>(
       `/projects/${projectId}/online`);
@@ -190,4 +203,16 @@ export interface DevicePoint {
   id: string; deviceId: string; name: string;
   function: string; address: number; type: string;
   scale: number; unit: string; byteOrder?: string; wordOrder?: string;
+}
+
+export interface PlatformTask {
+  id: string; projectId: string; name: string;
+  kind: string; intervalMs: number; priority: number;
+  programId?: string; enabled: boolean;
+}
+
+export interface PlatformTag {
+  id: string; projectId: string; name: string; type: string;
+  address?: string; binding?: string; comment?: string;
+  readonly: boolean; retain: boolean;
 }

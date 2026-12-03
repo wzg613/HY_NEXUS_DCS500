@@ -17,6 +17,30 @@ type Pou struct {
 	InterfaceJSON string `json:"interfaceJson"`
 	Body          string `json:"body"`
 	Checksum      string `json:"checksum"`
+	InstanceOf    string `json:"instanceOf,omitempty"`
+}
+
+type Task struct {
+	ID         string `json:"id"`
+	ProjectID  string `json:"projectId"`
+	Name       string `json:"name"`
+	Kind       string `json:"kind"` // cyclic/event
+	IntervalMs int    `json:"intervalMs"`
+	Priority   int    `json:"priority"`
+	ProgramID  string `json:"programId,omitempty"`
+	Enabled    bool   `json:"enabled"`
+}
+
+type GlobalTag struct {
+	ID        string `json:"id"`
+	ProjectID string `json:"projectId"`
+	Name      string `json:"name"`
+	Type      string `json:"type"`
+	Address   string `json:"address,omitempty"`
+	Binding   string `json:"binding,omitempty"`
+	Comment   string `json:"comment,omitempty"`
+	ReadOnly  bool   `json:"readonly"`
+	Retain    bool   `json:"retain"`
 }
 
 type Variable struct {

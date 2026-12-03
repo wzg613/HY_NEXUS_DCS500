@@ -226,3 +226,25 @@ platform E2E 1 passed（登录→工程→编译→下载→在线值）
 - 设备右键菜单：编辑/点表/删除；项目右键：打开/导出/版本；
 - Ctrl+S 保存当前 POU；
 - 新增 `e2e/workbench.spec.ts`：布局、折叠、属性、右键菜单回归。
+
+## 12. Phase 1 进展（2026-12-03）
+
+已完成：
+
+- 数据模型：`tasks`（循环/事件、周期、优先级、绑定程序、启用）、`global_tags`（类型、地址、设备点绑定、注释、只读、保持）、POU `instance_of`；
+- API：任务/标签 CRUD，POU 实例 DB 字段；
+- 导出/导入/版本快照包含任务、全局标签、实例关系；
+- 前端项目树新增“任务 / 全局标签”，支持新建/编辑/删除；
+- 新建 POU 支持 `INSTANCE_DB` 并选择 FUNCTION_BLOCK；
+- 截图：`engineering-phase1-iec.png`。
+
+验证：
+
+```text
+server go test PASS（tasks/tags/instance DB）
+tsc/build PASS
+login/workbench E2E PASS
+platform E2E 下载项受控制器离线阻塞（非代码问题）
+```
+
+未完成：全局标签注入编译、FB 实例运行语义、IO 映射可视化、任务调度下发。

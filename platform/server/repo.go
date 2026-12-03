@@ -41,6 +41,7 @@ func (s *Store) migrate() error {
 	_, _ = s.db.Exec(`ALTER TABLE devices ADD COLUMN byte_order TEXT NOT NULL DEFAULT 'AB'`)
 	_, _ = s.db.Exec(`ALTER TABLE devices ADD COLUMN word_order TEXT NOT NULL DEFAULT 'AB'`)
 	_, _ = s.db.Exec(`ALTER TABLE libraries ADD COLUMN visibility TEXT NOT NULL DEFAULT 'PUBLIC'`)
+	_, _ = s.db.Exec(`ALTER TABLE pous ADD COLUMN instance_of TEXT NOT NULL DEFAULT ''`)
 	var n int
 	_ = s.db.QueryRow(`SELECT COUNT(*) FROM schema_version`).Scan(&n)
 	if n == 0 {
@@ -101,8 +102,8 @@ func (s *Store) CreatePou(p Pou) (Pou, error) {
 	if p.InterfaceJSON == "" {
 		p.InterfaceJSON = "{}"
 	}
-	_, err := s.db.Exec(`INSERT INTO pous(id,project_id,name,kind,language,interface_json,body,checksum) VALUES(?,?,?,?,?,?,?,?)`,
-		p.ID, p.ProjectID, p.Name, p.Kind, p.Language, p.InterfaceJSON, p.Body, p.Checksum)
+	_, err := s.db.Exec(`INSERT INTO pous(id,project_id,name,kind,language,interface_json,body,checksum,instance_of) VALUES(?,?,?,?,?,?,?,?,?)`,
+		p.ID, p.ProjectID, p.Name, p.Kind, p.Language, p.InterfaceJSON, p.Body, p.Checksum, p.InstanceOf)
 	if err == nil {
 		err = s.syncDecls(p)
 	}
@@ -111,14 +112,14 @@ func (s *Store) CreatePou(p Pou) (Pou, error) {
 
 func (s *Store) GetPou(id string) (Pou, error) {
 	var p Pou
-	err := s.db.QueryRow(`SELECT id,project_id,name,kind,language,interface_json,body,checksum FROM pous WHERE id=?`, id).
-		Scan(&p.ID, &p.ProjectID, &p.Name, &p.Kind, &p.Language, &p.InterfaceJSON, &p.Body, &p.Checksum)
+	err := s.db.QueryRow(`SELECT id,project_id,name,kind,language,interface_json,body,checksum,COALESCE(instance_of,'') FROM pous WHERE id=?`, id).
+		Scan(&p.ID, &p.ProjectID, &p.Name, &p.Kind, &p.Language, &p.InterfaceJSON, &p.Body, &p.Checksum, &p.InstanceOf)
 	return p, err
 }
 
 func (s *Store) UpdatePou(p Pou) (Pou, error) {
-	_, err := s.db.Exec(`UPDATE pous SET name=?, kind=?, language=?, body=?, checksum=? WHERE id=?`,
-		p.Name, p.Kind, p.Language, p.Body, p.Checksum, p.ID)
+	_, err := s.db.Exec(`UPDATE pous SET name=?, kind=?, language=?, body=?, checksum=?, instance_of=? WHERE id=?`,
+		p.Name, p.Kind, p.Language, p.Body, p.Checksum, p.InstanceOf, p.ID)
 	if err == nil {
 		err = s.syncDecls(p)
 	}
@@ -126,7 +127,7 @@ func (s *Store) UpdatePou(p Pou) (Pou, error) {
 }
 
 func (s *Store) ListPous(projectID string) ([]Pou, error) {
-	rows, err := s.db.Query(`SELECT id,project_id,name,kind,language,interface_json,body,checksum FROM pous WHERE project_id=? ORDER BY name`, projectID)
+	rows, err := s.db.Query(`SELECT id,project_id,name,kind,language,interface_json,body,checksum,COALESCE(instance_of,'') FROM pous WHERE project_id=? ORDER BY name`, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +135,7 @@ func (s *Store) ListPous(projectID string) ([]Pou, error) {
 	out := []Pou{}
 	for rows.Next() {
 		var p Pou
-		if err := rows.Scan(&p.ID, &p.ProjectID, &p.Name, &p.Kind, &p.Language, &p.InterfaceJSON, &p.Body, &p.Checksum); err != nil {
+		if err := rows.Scan(&p.ID, &p.ProjectID, &p.Name, &p.Kind, &p.Language, &p.InterfaceJSON, &p.Body, &p.Checksum, &p.InstanceOf); err != nil {
 			return nil, err
 		}
 		out = append(out, p)

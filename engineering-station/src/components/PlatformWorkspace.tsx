@@ -9,6 +9,8 @@ import SettingsDialog from './SettingsDialog';
 import LicenseDialog from './LicenseDialog';
 import UsersDialog from './UsersDialog';
 import DiagnosticsDialog from './DiagnosticsDialog';
+import TasksDialog from './TasksDialog';
+import TagsDialog from './TagsDialog';
 import { PlatformApi, PlatformDevice, PlatformDiag, PlatformPou, PlatformPouResult, PlatformProject, PlatformVariable } from '../services/platform';
 import { api as ctrlApi, IoSnapshot } from '../services/api';
 
@@ -62,6 +64,10 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   });
   const [ctx, setCtx] = useState<{ x: number; y: number; kind: 'project' | 'device' | 'pou'; id: string } | null>(null);
   const [loginOpen, setLoginOpen] = useState(false);
+  const [tasks, setTasks] = useState<{ id: string; name: string; kind: string; intervalMs: number; programId?: string }[]>([]);
+  const [tags, setTags] = useState<{ id: string; name: string; type: string; address?: string; binding?: string }[]>([]);
+  const [tasksOpen, setTasksOpen] = useState(false);
+  const [tagsOpen, setTagsOpen] = useState(false);
   const importRef = useRef<HTMLInputElement | null>(null);
 
   async function loadProjects() {
@@ -133,6 +139,8 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       setPous(r.pous ?? []);
       const d = await api.listDevices(p.id);
       setDevices(d.devices ?? []);
+      setTasks((await api.listTasks(p.id)).tasks ?? []);
+      setTags((await api.listTags(p.id)).tags ?? []);
       const opts: { value: string; label: string; bool: boolean }[] = [];
       for (const dev of d.devices ?? []) {
         const pts = await api.listPoints(dev.id);
@@ -329,9 +337,16 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     if (!project) return;
     const name = window.prompt('POU 名称', 'Main');
     if (!name) return;
-    const kind = window.prompt('类型 PROGRAM / FUNCTION_BLOCK / FUNCTION', 'PROGRAM') || 'PROGRAM';
+    const kind = window.prompt('类型 PROGRAM / FUNCTION_BLOCK / FUNCTION / INSTANCE_DB', 'PROGRAM') || 'PROGRAM';
+    let instanceOf = '';
+    if (kind === 'INSTANCE_DB') {
+      const fbs = pous.filter((x) => x.kind === 'FUNCTION_BLOCK');
+      if (fbs.length === 0) { setError('没有可用的 FUNCTION_BLOCK'); return; }
+      const pick = window.prompt(`选择功能块：\n${fbs.map((x, i) => `${i + 1}. ${x.name}`).join('\n')}`, '1') || '1';
+      instanceOf = (fbs[Number(pick) - 1] ?? fbs[0]).id;
+    }
     try {
-      await api.createPou(project.id, name, kind);
+      await api.createPou(project.id, name, kind, 'ST', instanceOf);
       await selectProject(project);
     } catch (e) { setError((e as Error).message); }
   }
@@ -631,7 +646,24 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
                       {pous.map((p2) => (
                         <div key={p2.id} className={`tree-row pou ${pou?.id === p2.id ? 'selected' : ''}`} onClick={() => selectPou(p2)}
                              onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setCtx({ x: e.clientX, y: e.clientY, kind: 'pou', id: p2.id }); }}>
-                          <span className="tree-ico">{p2.kind === 'PROGRAM' ? '▤' : 'ƒ'}</span><span className="name">{p2.name}</span><span className="chip">{p2.kind}</span>
+                          <span className="tree-ico">{p2.kind === 'PROGRAM' ? '▤' : p2.kind === 'INSTANCE_DB' ? '▥' : 'ƒ'}</span>
+                          <span className="name">{p2.name}</span><span className="chip">{p2.kind}</span>
+                        </div>
+                      ))}
+                      <div className="tree-group"><span>▾ 任务</span><span className="badge">{tasks.length}</span>
+                        <button className="mini" title="任务配置" onClick={() => setTasksOpen(true)}>＋</button>
+                      </div>
+                      {tasks.map((t) => (
+                        <div key={t.id} className="tree-row task" onClick={() => setTasksOpen(true)}>
+                          <span className="tree-ico">◷</span><span className="name">{t.name}</span><span className="chip">{t.intervalMs}ms</span>
+                        </div>
+                      ))}
+                      <div className="tree-group"><span>▾ 全局标签</span><span className="badge">{tags.length}</span>
+                        <button className="mini" title="全局标签" onClick={() => setTagsOpen(true)}>＋</button>
+                      </div>
+                      {tags.map((t) => (
+                        <div key={t.id} className="tree-row tag" onClick={() => setTagsOpen(true)}>
+                          <span className="tree-ico">#</span><span className="name">{t.name}</span><span className="chip">{t.type}</span>
                         </div>
                       ))}
                     </div>
@@ -722,6 +754,15 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
             </>
           )}
         </div>
+      )}
+
+      {tasksOpen && project && (
+        <TasksDialog project={project} pous={pous} onClose={() => setTasksOpen(false)}
+                     onChanged={() => { if (project) void api.listTasks(project.id).then((r) => setTasks(r.tasks ?? [])); }} />
+      )}
+      {tagsOpen && project && (
+        <TagsDialog project={project} onClose={() => setTagsOpen(false)}
+                    onChanged={() => { if (project) void api.listTags(project.id).then((r) => setTags(r.tags ?? [])); }} />
       )}
 
       {loginOpen && (
