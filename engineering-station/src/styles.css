@@ -199,3 +199,12 @@ button { font: inherit; }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #6e7681; }
 .status-dot.online { background: #3fb950; box-shadow: 0 0 6px #3fb95088; }
 .sepv { color: #262e38; }
+
+.wb-tree.collapsed > *:not(.wb-rail), .wb-inspector.collapsed > *:not(.wb-rail) { display: none; }
+.wb-rail { width: 100%; height: 100%; border: 0; background: #121820; color: #8b949e; cursor: pointer; font-size: 16px; }
+.wb-rail:hover { background: #1c232c; color: #e6edf3; }
+.wb-bottom.collapsed .wb-bottom-body { display: none; }
+.ctx-menu { position: fixed; z-index: 90; min-width: 150px; background: #161c24; border: 1px solid #30363d; border-radius: 4px; padding: 4px; box-shadow: 0 8px 24px #000a; }
+.ctx-menu button { display: block; width: 100%; text-align: left; background: transparent; border: 0; color: #c9d1d9; padding: 5px 10px; border-radius: 3px; cursor: pointer; }
+.ctx-menu button:hover { background: #1f6feb33; }
+.ctx-menu button.danger { color: #ff7b72; }

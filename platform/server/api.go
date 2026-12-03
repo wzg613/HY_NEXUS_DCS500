@@ -25,6 +25,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/projects/{id}/pous", a.createPou)
 	mux.HandleFunc("GET /api/v1/pous/{id}", a.getPou)
 	mux.HandleFunc("PUT /api/v1/pous/{id}", a.updatePou)
+	mux.HandleFunc("DELETE /api/v1/pous/{id}", a.deletePou)
 	mux.HandleFunc("GET /api/v1/pous/{id}/variables", a.listVariables)
 	mux.HandleFunc("PUT /api/v1/pous/{id}/variables", a.updateVariables)
 	mux.HandleFunc("GET /api/v1/projects/{id}/references", a.references)
@@ -161,6 +162,14 @@ func (a *API) updatePou(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, out)
+}
+
+func (a *API) deletePou(w http.ResponseWriter, r *http.Request) {
+	if err := a.store.DeletePou(r.PathValue("id")); err != nil {
+		writeErr(w, 500, "E_DB", err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
 func (a *API) listVariables(w http.ResponseWriter, r *http.Request) {

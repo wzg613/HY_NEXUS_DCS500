@@ -218,3 +218,11 @@ platform E2E 1 passed（登录→工程→编译→下载→在线值）
 ```
 
 下一阶段（Phase 1）：IEC 对象模型（设备/任务/全局标签/实例 DB/IO 映射）。
+
+### Phase 0 补充（同日）
+
+- 左/右/底面板可折叠，宽度与折叠状态持久化到 localStorage；
+- POU 右键菜单：打开/重命名/删除（新增 `DELETE /api/v1/pous/{id}`）；
+- 设备右键菜单：编辑/点表/删除；项目右键：打开/导出/版本；
+- Ctrl+S 保存当前 POU；
+- 新增 `e2e/workbench.spec.ts`：布局、折叠、属性、右键菜单回归。

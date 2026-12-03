@@ -54,8 +54,13 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [messages, setMessages] = useState<{ pou: string; line: number; col: number; code: string; message: string; severity: number }[]>([]);
   const [bottomTab, setBottomTab] = useState<'messages' | 'diagnostics' | 'online'>('messages');
   const [inspectorTab, setInspectorTab] = useState<'properties' | 'variables'>('variables');
-  const [leftW, setLeftW] = useState(260);
-  const [rightW, setRightW] = useState(420);
+  const [leftW, setLeftW] = useState(() => Number(localStorage.getItem('wb.left') ?? 260));
+  const [rightW, setRightW] = useState(() => Number(localStorage.getItem('wb.right') ?? 420));
+  const [collapsed, setCollapsed] = useState<{ left: boolean; right: boolean; bottom: boolean }>(() => {
+    try { return JSON.parse(localStorage.getItem('wb.collapsed') ?? '{"left":false,"right":false,"bottom":false}'); }
+    catch { return { left: false, right: false, bottom: false }; }
+  });
+  const [ctx, setCtx] = useState<{ x: number; y: number; kind: 'project' | 'device' | 'pou'; id: string } | null>(null);
   const [loginOpen, setLoginOpen] = useState(false);
   const importRef = useRef<HTMLInputElement | null>(null);
 
@@ -66,6 +71,30 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       if (!project && r.projects.length) await selectProject(r.projects[0]);
     } catch (e) { setError((e as Error).message); }
   }
+
+  useEffect(() => {
+    localStorage.setItem('wb.left', String(leftW));
+    localStorage.setItem('wb.right', String(rightW));
+    localStorage.setItem('wb.collapsed', JSON.stringify(collapsed));
+  }, [leftW, rightW, collapsed]);
+
+  useEffect(() => {
+    const close = () => setCtx(null);
+    window.addEventListener('click', close);
+    return () => window.removeEventListener('click', close);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (pou) void save();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    /* eslint-disable-next-line */
+  }, [pou, variables]);
 
   useEffect(() => {
     if (token) api.setToken(token);
@@ -270,6 +299,29 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
     try {
       await api.deleteDevice(d.id);
       setDevices((list) => list.filter((x) => x.id !== d.id));
+    } catch (e) { setError((e as Error).message); }
+  }
+
+  async function renamePou(p: PlatformPou) {
+    const name = window.prompt('POU 名称', p.name);
+    if (!name || name === p.name) return;
+    try {
+      const saved = await api.updatePou({ ...p, name });
+      setPous((list) => list.map((x) => (x.id === saved.id ? saved : x)));
+      setOpenPous((list) => list.map((x) => (x.id === saved.id ? saved : x)));
+      if (pou?.id === saved.id) setPou(saved);
+      setMsg(`已重命名为 ${saved.name}`);
+    } catch (e) { setError((e as Error).message); }
+  }
+
+  async function deletePouById(p: PlatformPou) {
+    if (!window.confirm(`删除 POU ${p.name}？`)) return;
+    try {
+      await api.deletePou(p.id);
+      setPous((list) => list.filter((x) => x.id !== p.id));
+      setOpenPous((list) => list.filter((x) => x.id !== p.id));
+      if (pou?.id === p.id) setPou(null);
+      setMsg(`已删除 ${p.name}`);
     } catch (e) { setError((e as Error).message); }
   }
 
@@ -549,14 +601,16 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
         {error && <span className="err">{error}</span>}
       </div>
 
-      <div className="wb-main" style={{ gridTemplateColumns: `${leftW}px 5px minmax(0, 1fr) 5px ${rightW}px` }}>
-        <aside className="wb-tree">
-          <div className="pane-head">项目 <span className="badge">{projects.length}</span></div>
+      <div className="wb-main" style={{ gridTemplateColumns: `${collapsed.left ? 28 : leftW}px 5px minmax(0, 1fr) 5px ${collapsed.right ? 28 : rightW}px` }}>
+        <aside className={`wb-tree ${collapsed.left ? 'collapsed' : ''}`}>
+          {collapsed.left && <button className="wb-rail" title="展开项目树" onClick={() => setCollapsed({ ...collapsed, left: false })}>›</button>}
+          <div className="pane-head">项目 <span className="badge">{projects.length}</span><span className="spacer" /><button className="mini" title="折叠" onClick={() => setCollapsed({ ...collapsed, left: true })}>‹</button></div>
           <div className="tree-scroll">
             <ul className="list tree-projects">
               {projects.map((p) => (
                 <li key={p.id}>
-                  <div className={`tree-row project ${project?.id === p.id ? 'selected' : ''}`} onClick={() => selectProject(p)}>
+                  <div className={`tree-row project ${project?.id === p.id ? 'selected' : ''}`} onClick={() => selectProject(p)}
+                       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setCtx({ x: e.clientX, y: e.clientY, kind: 'project', id: p.id }); }}>
                     <span className="tree-caret">{project?.id === p.id ? '▾' : '▸'}</span>
                     <span className="tree-ico">▣</span><span className="name">{p.name}</span>
                   </div>
@@ -566,7 +620,8 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
                         <button className="mini" title="添加设备" onClick={openAddDevice}>＋</button>
                       </div>
                       {devices.map((d) => (
-                        <div key={d.id} className="tree-row device" onClick={() => openEditDevice(d)} onContextMenu={(e) => { e.preventDefault(); openEditDevice(d); }}>
+                        <div key={d.id} className="tree-row device" onClick={() => openEditDevice(d)}
+                             onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setCtx({ x: e.clientX, y: e.clientY, kind: 'device', id: d.id }); }}>
                           <span className="tree-ico">◈</span><span className="name">{d.name}</span><span className="chip">{d.protocol}</span>
                           <button className="mini" title="点表" onClick={(e) => { e.stopPropagation(); setPointsDevice(d); }}>▤</button>
                           <button className="mini" title="删除" onClick={(e) => { e.stopPropagation(); removeDevice(d); }}>×</button>
@@ -574,7 +629,8 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
                       ))}
                       <div className="tree-group"><span>▾ POU</span><span className="badge">{pous.length}</span></div>
                       {pous.map((p2) => (
-                        <div key={p2.id} className={`tree-row pou ${pou?.id === p2.id ? 'selected' : ''}`} onClick={() => selectPou(p2)}>
+                        <div key={p2.id} className={`tree-row pou ${pou?.id === p2.id ? 'selected' : ''}`} onClick={() => selectPou(p2)}
+                             onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setCtx({ x: e.clientX, y: e.clientY, kind: 'pou', id: p2.id }); }}>
                           <span className="tree-ico">{p2.kind === 'PROGRAM' ? '▤' : 'ƒ'}</span><span className="name">{p2.name}</span><span className="chip">{p2.kind}</span>
                         </div>
                       ))}
@@ -601,23 +657,26 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
           <div className="wb-editor">
             {pou ? <StEditor value={pou.body} errorLine={errorLine} onChange={(v) => { setPou({ ...pou, body: v }); markDirty(); }} /> : <div className="empty">在左侧选择 POU</div>}
           </div>
-          <div className="wb-bottom">
+          <div className={`wb-bottom ${collapsed.bottom ? 'collapsed' : ''}`} style={{ height: collapsed.bottom ? 30 : 190 }}>
             <div className="wb-bottom-tabs">
               <button className={bottomTab === 'messages' ? 'on' : ''} onClick={() => setBottomTab('messages')}>编译消息 <span className="badge">{messages.length}</span></button>
               <button className={bottomTab === 'diagnostics' ? 'on' : ''} onClick={() => setBottomTab('diagnostics')}>诊断 <span className="badge">{diags.length}</span></button>
               <button className={bottomTab === 'online' ? 'on' : ''} onClick={() => setBottomTab('online')}>在线值</button>
               <span className="spacer" />
               <span className="muted">{io ? '控制器在线' : '控制器离线'} · 1.5s</span>
+              <button className="mini" title={collapsed.bottom ? '展开面板' : '折叠面板'} onClick={() => setCollapsed({ ...collapsed, bottom: !collapsed.bottom })}>{collapsed.bottom ? '▴' : '▾'}</button>
             </div>
             <div className="wb-bottom-body">{renderBottom()}</div>
           </div>
         </section>
         <div className="splitter" onPointerDown={(e) => startResize('right', e)} />
 
-        <aside className="wb-inspector">
-          <div className="wb-pane-tabs">
+        <aside className={`wb-inspector ${collapsed.right ? 'collapsed' : ''}`}>
+          {collapsed.right && <button className="wb-rail" title="展开检查器" onClick={() => setCollapsed({ ...collapsed, right: false })}>‹</button>}
+          <div className="wb-pane-tabs"><span className="spacer" />
             <button className={inspectorTab === 'properties' ? 'on' : ''} onClick={() => setInspectorTab('properties')}>属性</button>
             <button className={inspectorTab === 'variables' ? 'on' : ''} onClick={() => setInspectorTab('variables')}>变量</button>
+            <button className="mini" title="折叠" onClick={() => setCollapsed({ ...collapsed, right: true })}>›</button>
           </div>
           <div className="inspector-scroll">
             {inspectorTab === 'properties' ? renderProperties() : renderVariables()}
@@ -638,6 +697,32 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
         <span>v0.2.5</span>
         <span className="mono">{api.base}</span>
       </footer>
+
+      {ctx && (
+        <div className="ctx-menu" style={{ left: ctx.x, top: ctx.y }} onClick={(e) => e.stopPropagation()}>
+          {ctx.kind === 'project' && (
+            <>
+              <button onClick={() => { const p = projects.find((x) => x.id === ctx.id); if (p) void selectProject(p); setCtx(null); }}>打开项目</button>
+              <button onClick={() => { const p = projects.find((x) => x.id === ctx.id); if (p) { void selectProject(p).then(() => exportProject()); } setCtx(null); }}>导出工程</button>
+              <button onClick={() => { setVersionsOpen(true); setCtx(null); }}>版本…</button>
+            </>
+          )}
+          {ctx.kind === 'device' && (
+            <>
+              <button onClick={() => { const d = devices.find((x) => x.id === ctx.id); if (d) openEditDevice(d); setCtx(null); }}>编辑设备</button>
+              <button onClick={() => { const d = devices.find((x) => x.id === ctx.id); if (d) setPointsDevice(d); setCtx(null); }}>点表</button>
+              <button className="danger" onClick={() => { const d = devices.find((x) => x.id === ctx.id); if (d) void removeDevice(d); setCtx(null); }}>删除设备</button>
+            </>
+          )}
+          {ctx.kind === 'pou' && (
+            <>
+              <button onClick={() => { const p = pous.find((x) => x.id === ctx.id); if (p) void selectPou(p); setCtx(null); }}>打开</button>
+              <button onClick={() => { const p = pous.find((x) => x.id === ctx.id); if (p) void renamePou(p); setCtx(null); }}>重命名</button>
+              <button className="danger" onClick={() => { const p = pous.find((x) => x.id === ctx.id); if (p) void deletePouById(p); setCtx(null); }}>删除</button>
+            </>
+          )}
+        </div>
+      )}
 
       {loginOpen && (
         <div className="modal-mask">

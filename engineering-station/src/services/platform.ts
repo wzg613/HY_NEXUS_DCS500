@@ -54,6 +54,7 @@ export class PlatformApi {
       method: 'POST', body: JSON.stringify({ name, kind, language, body: '' }),
     });
   }
+  deletePou(id: string) { return this.req<{ ok: boolean }>(`/pous/${id}`, { method: 'DELETE' }); }
   updatePou(p: PlatformPou) {
     return this.req<PlatformPou>(`/pous/${p.id}`, { method: 'PUT', body: JSON.stringify(p) });
   }

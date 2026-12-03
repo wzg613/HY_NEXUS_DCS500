@@ -141,3 +141,11 @@ func (s *Store) ListPous(projectID string) ([]Pou, error) {
 	}
 	return out, rows.Err()
 }
+
+func (s *Store) DeletePou(id string) error {
+	if _, err := s.db.Exec(`DELETE FROM variables WHERE pou_id=?`, id); err != nil {
+		return err
+	}
+	_, err := s.db.Exec(`DELETE FROM pous WHERE id=?`, id)
+	return err
+}
