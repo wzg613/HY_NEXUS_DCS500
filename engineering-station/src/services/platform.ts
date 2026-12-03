@@ -154,6 +154,7 @@ export class PlatformApi {
   alarms(projectId: string) {
     return this.req<{ alarms: { variable: string; target: string; failures: number; error: string }[] }>(`/projects/${projectId}/alarms`);
   }
+  ioMap(projectId: string) { return this.req<{ entries: IOMapEntry[] }>(`/projects/${projectId}/io-map`); }
   listTasks(projectId: string) { return this.req<{ tasks: PlatformTask[] }>(`/projects/${projectId}/tasks`); }
   createTask(projectId: string, t: Partial<PlatformTask>) {
     return this.req<PlatformTask>(`/projects/${projectId}/tasks`, { method: 'POST', body: JSON.stringify(t) });
@@ -215,4 +216,12 @@ export interface PlatformTag {
   id: string; projectId: string; name: string; type: string;
   address?: string; binding?: string; comment?: string;
   readonly: boolean; retain: boolean;
+}
+
+export interface IOMapEntry {
+  tagId: string; tagName: string; type: string;
+  address?: string; binding?: string;
+  deviceId?: string; deviceName?: string;
+  pointId?: string; pointName?: string; pointType?: string;
+  readonly: boolean;
 }

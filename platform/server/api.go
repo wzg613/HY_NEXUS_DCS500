@@ -30,6 +30,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/projects/{id}/tasks", a.createTask)
 	mux.HandleFunc("PUT /api/v1/tasks/{id}", a.updateTask)
 	mux.HandleFunc("DELETE /api/v1/tasks/{id}", a.deleteTask)
+	mux.HandleFunc("GET /api/v1/projects/{id}/io-map", a.ioMap)
 	mux.HandleFunc("GET /api/v1/projects/{id}/tags", a.listTags)
 	mux.HandleFunc("POST /api/v1/projects/{id}/tags", a.createTag)
 	mux.HandleFunc("PUT /api/v1/tags/{id}", a.updateTag)

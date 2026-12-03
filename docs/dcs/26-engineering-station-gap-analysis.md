@@ -248,3 +248,20 @@ platform E2E 下载项受控制器离线阻塞（非代码问题）
 ```
 
 未完成：全局标签注入编译、FB 实例运行语义、IO 映射可视化、任务调度下发。
+
+### Phase 1 补充：编译与 IO 映射
+
+- `CompileProjectWithGlobals`：全局标签注入工程 POU，ST 可直接引用；服务端编译/下载自动注入；
+- 编译器仍以变量实例方式内联 FB（`m : Motor; m();`），实例 DB 目前为模型/持久化层；
+- 新增 `GET /projects/{id}/io-map`，解析 `dev:<device>:<point>` 为设备/点名称；
+- 前端「IO 映射」对话框可把全局标签绑定到设备点；
+- 截图：`engineering-phase1-iomap.png`。
+
+验证：
+
+```text
+compiler go test PASS（global tags / FB instance）
+server go test PASS
+tsc/build PASS
+login/workbench E2E PASS
+```

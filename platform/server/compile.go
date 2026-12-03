@@ -83,10 +83,22 @@ func (a *API) compileProject(w http.ResponseWriter, r *http.Request) {
 	for _, p := range pous {
 		srcs = append(srcs, compiler.Source{Body: p.Body})
 	}
-	results, diags := compiler.CompileProject(srcs)
+	results, diags := compiler.CompileProjectWithGlobals(srcs, a.globalVars(r.PathValue("id")))
 	out := make([]pouResultDTO, 0, len(results))
 	for _, res := range results {
 		out = append(out, toDTO(res))
 	}
 	writeJSON(w, 200, map[string]any{"ok": !diags.HasErrors(), "results": out})
+}
+
+func (a *API) globalVars(projectID string) []compiler.VarDecl {
+	tags, err := a.store.ListTags(projectID)
+	if err != nil {
+		return nil
+	}
+	out := make([]compiler.VarDecl, 0, len(tags))
+	for _, t := range tags {
+		out = append(out, compiler.VarDecl{Name: t.Name, Type: t.Type, Scope: compiler.ScopeLocal, Retain: t.Retain})
+	}
+	return out
 }

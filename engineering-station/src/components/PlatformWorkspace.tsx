@@ -11,6 +11,7 @@ import UsersDialog from './UsersDialog';
 import DiagnosticsDialog from './DiagnosticsDialog';
 import TasksDialog from './TasksDialog';
 import TagsDialog from './TagsDialog';
+import IOMapDialog from './IOMapDialog';
 import { PlatformApi, PlatformDevice, PlatformDiag, PlatformPou, PlatformPouResult, PlatformProject, PlatformVariable } from '../services/platform';
 import { api as ctrlApi, IoSnapshot } from '../services/api';
 
@@ -68,6 +69,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [tags, setTags] = useState<{ id: string; name: string; type: string; address?: string; binding?: string }[]>([]);
   const [tasksOpen, setTasksOpen] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
+  const [ioMapOpen, setIoMapOpen] = useState(false);
   const importRef = useRef<HTMLInputElement | null>(null);
 
   async function loadProjects() {
@@ -606,6 +608,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
           <button className="btn" onClick={() => setLibraryOpen(true)} disabled={!project}>库</button>
           <button className="btn" onClick={() => setSettingsOpen(true)}>设置</button>
           <button className="btn" onClick={() => setLicenseOpen(true)}>许可</button>
+          <button className="btn" onClick={() => setIoMapOpen(true)} disabled={!project}>IO 映射</button>
           <button className="btn" onClick={() => setDiagOpen(true)}>运行诊断</button>
           {role === 'admin' && <button className="btn" onClick={() => setUsersOpen(true)}>用户</button>}
         </div>
@@ -759,6 +762,9 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       {tasksOpen && project && (
         <TasksDialog project={project} pous={pous} onClose={() => setTasksOpen(false)}
                      onChanged={() => { if (project) void api.listTasks(project.id).then((r) => setTasks(r.tasks ?? [])); }} />
+      )}
+      {ioMapOpen && project && (
+        <IOMapDialog project={project} onClose={() => setIoMapOpen(false)} />
       )}
       {tagsOpen && project && (
         <TagsDialog project={project} onClose={() => setTagsOpen(false)}

@@ -74,7 +74,7 @@ func (a *API) downloadProject(w http.ResponseWriter, r *http.Request) {
 	for _, p := range pous {
 		srcs = append(srcs, compiler.Source{Body: p.Body})
 	}
-	results, diags := compiler.CompileProject(srcs)
+	results, diags := compiler.CompileProjectWithGlobals(srcs, a.globalVars(r.PathValue("id")))
 	if diags.HasErrors() {
 		writeJSON(w, 400, map[string]any{"ok": false, "results": results})
 		return

@@ -11,6 +11,11 @@ type Source struct {
 // CompileProject 编译带命名空间的工程：库 POU 重命名为 ns__Name，
 // 调用按命名空间重写，避免库之间/库与工程的符号冲突。
 func CompileProject(sources []Source) ([]Result, Diagnostics) {
+	return CompileProjectWithGlobals(sources, nil)
+}
+
+// CompileProjectWithGlobals 在工程 POU 中注入全局标签声明。
+func CompileProjectWithGlobals(sources []Source, globals []VarDecl) ([]Result, Diagnostics) {
 	type parsed struct {
 		ns  string
 		pou *Pou
@@ -55,6 +60,22 @@ func CompileProject(sources []Source) ([]Result, Diagnostics) {
 		}
 		for _, st := range p.pou.Stmts {
 			rewriteStmt(st, m, ambiguous)
+		}
+	}
+	if len(globals) > 0 {
+		for i := range ps {
+			if ps[i].ns != "" {
+				continue
+			}
+			have := map[string]bool{}
+			for _, v := range ps[i].pou.Vars {
+				have[v.Name] = true
+			}
+			for _, g := range globals {
+				if !have[g.Name] {
+					ps[i].pou.Vars = append(ps[i].pou.Vars, g)
+				}
+			}
 		}
 	}
 	defs := map[string]*Pou{}
