@@ -9,8 +9,10 @@ export interface FbdBlock {
 export interface FbdWire { from: string; to: string; }
 export interface FbdDoc {
   version: 2; id: string; name: string; cycleMs: number;
-  variables: FbdVariable[]; blocks: FbdBlock[]; wires: FbdWire[];
+  variables: FbdVariable[]; blocks: FbdBlock[]; wires: FbdWire[]; notes?: FbdNote[];
 }
+
+export interface FbdNote { id: string; text: string; x: number; y: number; }
 
 export interface ProjectBlock {
   id: string;

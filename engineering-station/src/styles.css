@@ -253,3 +253,5 @@ button { font: inherit; }
 .tb-node { margin: 0; }
 .tb-caret { display: inline-block; width: 10px; color: #6e7681; }
 .features .chip { margin-right: 2px; }
+
+.fbd-note { background: #1f2933; border: 1px dashed #4b5563; color: #c9d1d9; padding: 6px 10px; border-radius: 4px; font-size: 12px; max-width: 220px; }

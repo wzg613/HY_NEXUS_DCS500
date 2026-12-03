@@ -403,3 +403,10 @@ login/workbench E2E PASS
   `GET/POST /devices/{id}/modules`、`PUT/DELETE /device-modules/{id}`；
 - 设备树子节点“机架/模块”打开硬件模块对话框（插槽/名称/类型）。
 - 单测：常量持久化、设备模块 CRUD。
+
+### FBD 网络注释
+
+- FBD 文档增加可选 `notes`（id/text/x/y）；
+- 画布支持 note 节点，属性栏可编辑文本；
+- 右侧工具箱“程序段 → 插入网络注释”；
+- 转换器忽略 notes，不影响 FBD→ST 编译。

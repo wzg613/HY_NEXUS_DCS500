@@ -28,7 +28,8 @@ const CATALOG: Record<string, Spec> = {
 
 type BlockData = { kind: 'block'; type: string; params: Record<string, number> };
 type VarData = { kind: 'var'; name: string; dir: 'input' | 'output'; dataType: 'Bool' | 'Float' };
-type FlowData = BlockData | VarData;
+type NoteData = { kind: 'note'; text: string };
+type FlowData = BlockData | VarData | NoteData;
 type FlowNode = Node<FlowData>;
 
 function BlockNode({ data }: NodeProps<BlockData>) {
@@ -62,7 +63,11 @@ function VarNode({ data }: NodeProps<VarData>) {
   );
 }
 
-const nodeTypes = { block: BlockNode, var: VarNode };
+function NoteNode({ data }: NodeProps<NoteData>) {
+  return <div className="fbd-note">▤ {data.text}</div>;
+}
+
+const nodeTypes = { block: BlockNode, var: VarNode, note: NoteNode };
 
 export default function FbdEditor(props: {
   value: FbdDoc;
@@ -71,7 +76,7 @@ export default function FbdEditor(props: {
   onDownload: (doc: FbdDoc) => void;
   busy: boolean;
   palette?: boolean;
-  onReady?: (api: { addBlock: (type: string) => void; addVar: (dir: 'input' | 'output') => void }) => void;
+  onReady?: (api: { addBlock: (type: string) => void; addVar: (dir: 'input' | 'output') => void; addNote: () => void }) => void;
 }) {
   const initial = useMemo(() => toFlow(props.value), [props.value.id]);
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowData>(initial.nodes);
@@ -122,6 +127,16 @@ export default function FbdEditor(props: {
     const next = [...nodes, n]; setNodes(next); commit(next, edges);
   }
 
+  function addNote() {
+    snapshot();
+    const n: FlowNode = {
+      id: `n${Date.now().toString(36)}`, type: 'note',
+      position: { x: 60, y: 40 + Math.random() * 120 },
+      data: { kind: 'note', text: '程序段注释' },
+    };
+    const next = [...nodes, n]; setNodes(next); commit(next, edges);
+  }
+
   function addVar(dir: 'input' | 'output') {
     snapshot();
     const idx = nodes.filter((n) => n.data.kind === 'var' && (n.data as VarData).dir === dir).length;
@@ -154,7 +169,7 @@ export default function FbdEditor(props: {
     setNodes(next); commit(next, edges);
   }
 
-  useEffect(() => { props.onReady?.({ addBlock, addVar }); });
+  useEffect(() => { props.onReady?.({ addBlock, addVar, addNote }); });
 
   const selNode = nodes.find((n) => n.id === selected);
 
@@ -186,6 +201,13 @@ export default function FbdEditor(props: {
         </ReactFlow>
       </div>
       <div className="fbd-actions">
+        {selNode && selNode.data.kind === 'note' && (
+          <input className="input" style={{ flex: 1 }} value={(selNode.data as NoteData).text}
+                 onChange={(e) => {
+                   const next = nodes.map((n) => n.id === selected ? { ...n, data: { ...(n.data as NoteData), text: e.target.value } } : n);
+                   setNodes(next); commit(next, edges);
+                 }} />
+        )}
         {selNode && selNode.data.kind === 'var' && (
           <>
             <input className="input" value={(selNode.data as VarData).name}
@@ -217,7 +239,7 @@ function toDoc(id: string, name: string, cycleMs: number, nodes: FlowNode[], edg
     if (n.data.kind === 'var') {
       const d = n.data as VarData;
       variables.push({ name: d.name, dir: d.dir, dataType: d.dataType });
-    } else {
+    } else if (n.data.kind === 'block') {
       const d = n.data as BlockData;
       blocks.push({ id: n.id, type: d.type, params: d.params ?? {} });
     }
@@ -233,7 +255,10 @@ function toDoc(id: string, name: string, cycleMs: number, nodes: FlowNode[], edg
       : `${e.target}.${e.targetHandle ?? 'IN1'}`;
     return { from, to };
   });
-  return { version: 2, id, name, cycleMs, variables, blocks, wires };
+  const notes = nodes.filter((n) => n.data.kind === 'note').map((n) => ({
+    id: n.id, text: (n.data as NoteData).text, x: n.position.x, y: n.position.y,
+  }));
+  return { version: 2, id, name, cycleMs, variables, blocks, wires, notes };
 }
 
 function toFlow(doc: FbdDoc): { nodes: FlowNode[]; edges: Edge[] } {
@@ -251,6 +276,9 @@ function toFlow(doc: FbdDoc): { nodes: FlowNode[]; edges: Edge[] } {
       position: { x: 220, y: 60 + i * 140 },
       data: { kind: 'block', type: b.type, params: b.params ?? {} },
     });
+  });
+  (doc.notes ?? []).forEach((nt) => {
+    nodes.push({ id: nt.id, type: 'note', position: { x: nt.x, y: nt.y }, data: { kind: 'note', text: nt.text } });
   });
   const edges: Edge[] = doc.wires.map((w, i) => {
     const [fromNode, fromPin] = w.from.includes('.') ? w.from.split('.') : [w.from, 'out'];

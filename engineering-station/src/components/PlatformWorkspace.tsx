@@ -71,7 +71,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
   const [expandedDevices, setExpandedDevices] = useState<string[]>([]);
   const [closedGroups, setClosedGroups] = useState<string[]>([]);
-  const fbdApi = useRef<{ addBlock: (type: string) => void; addVar: (dir: 'input' | 'output') => void } | null>(null);
+  const fbdApi = useRef<{ addBlock: (type: string) => void; addVar: (dir: 'input' | 'output') => void; addNote: () => void } | null>(null);
   const editorApi = useRef<{ insert: (text: string) => void } | null>(null);
   const [leftW, setLeftW] = useState(() => Number(localStorage.getItem('wb.left') ?? 280));
   const [rightW, setRightW] = useState(() => Number(localStorage.getItem('wb.right') ?? 360));
@@ -571,6 +571,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
           { title: '运算', items: ['ADD', 'SUB', 'MUL', 'DIV'].map(fbdItem) },
           { title: '定时/计数', items: ['TON', 'TOF', 'CTU', 'R_TRIG'].map(fbdItem) },
           { title: '变量', items: [{ label: '+ 输入变量', run: () => fbdApi.current?.addVar('input') }, { label: '+ 输出变量', run: () => fbdApi.current?.addVar('output') }] },
+          { title: '程序段', items: [{ label: '插入网络注释', run: () => fbdApi.current?.addNote() }] },
         ]
       : [
           { title: '基本指令', children: [
