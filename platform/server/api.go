@@ -3,17 +3,20 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"sync"
 	"time"
 )
 
 type API struct {
-	store   *Store
-	acq     *Acquirer
-	started time.Time
+	store        *Store
+	acq          *Acquirer
+	started      time.Time
+	compileMu    sync.Mutex
+	compileCache map[string]compileCacheEntry
 }
 
 func NewAPI(store *Store) *API {
-	return &API{store: store, acq: NewAcquirer(store), started: time.Now()}
+	return &API{store: store, acq: NewAcquirer(store), started: time.Now(), compileCache: map[string]compileCacheEntry{}}
 }
 
 func (a *API) Handler() http.Handler {

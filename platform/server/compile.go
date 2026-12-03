@@ -1,13 +1,98 @@
 package server
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"nexus-dcs/compiler"
 )
+
+func (a *API) compileSignature(projectID string) string {
+	h := sha256.New()
+	pous, _ := a.store.ListPous(projectID)
+	for _, p := range pous {
+		fmt.Fprintf(h, "P|%s|%s|%s|%s|%s\n", p.ID, p.Name, p.Kind, p.InstanceOf, p.Body)
+	}
+	tags, _ := a.store.ListTags(projectID)
+	for _, t := range tags {
+		fmt.Fprintf(h, "T|%s|%s|%s|%s|%t\n", t.Name, t.Type, t.Address, t.Binding, t.Retain)
+	}
+	for _, l := range a.store.orderedLibraries(projectID) {
+		fmt.Fprintf(h, "L|%s|%s|%s|%s\n", l.Name, l.Version, l.Visibility, l.Content)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func (a *API) compileProject(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	sig := a.compileSignature(id)
+	a.compileMu.Lock()
+	cached, ok := a.compileCache[id]
+	a.compileMu.Unlock()
+	if ok && cached.Signature == sig {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Compile-Cache", "hit")
+		_, _ = w.Write(cached.Body)
+		return
+	}
+	payload, status, code, msg := a.compileProjectPayload(id)
+	if payload == nil {
+		writeErr(w, status, code, msg)
+		return
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		writeErr(w, 500, "E_JSON", err.Error())
+		return
+	}
+	a.compileMu.Lock()
+	a.compileCache[id] = compileCacheEntry{Signature: sig, Body: data}
+	a.compileMu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Compile-Cache", "miss")
+	_, _ = w.Write(data)
+}
+
+func (a *API) compileProjectPayload(projectID string) (map[string]any, int, string, string) {
+	pous, err := a.store.ListPous(projectID)
+	if err != nil {
+		return nil, 500, "E_DB", err.Error()
+	}
+	if len(pous) == 0 {
+		return nil, 400, "E_PROJECT", "no POUs"
+	}
+	srcs := []compiler.Source{}
+	for _, lib := range a.store.orderedLibraries(projectID) {
+		if strings.TrimSpace(lib.Content) == "" {
+			continue
+		}
+		srcs = append(srcs, compiler.Source{Namespace: lib.Name, Body: lib.Content, Visible: lib.Visibility != "PRIVATE"})
+	}
+	for _, p := range pous {
+		if p.Kind == "INSTANCE_DB" {
+			continue
+		}
+		srcs = append(srcs, compiler.Source{Body: p.Body})
+	}
+	results, diags := compiler.CompileProjectWithModel(srcs, a.globalVars(projectID), a.instanceDecls(projectID))
+	out := make([]pouResultDTO, 0, len(results))
+	for _, res := range results {
+		out = append(out, toDTO(res))
+	}
+	return map[string]any{"ok": !diags.HasErrors(), "results": out}, 200, "", ""
+}
+
+type compileCacheEntry struct {
+	Signature string
+	Body      []byte
+}
+
+// 保留原有 DTO/辅助函数本文件已有，见下。
 
 type diagDTO struct {
 	Severity int    `json:"severity"`
@@ -56,34 +141,6 @@ func (a *API) compile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	results, diags := compiler.CompileUnit(in.Sources)
-	out := make([]pouResultDTO, 0, len(results))
-	for _, res := range results {
-		out = append(out, toDTO(res))
-	}
-	writeJSON(w, 200, map[string]any{"ok": !diags.HasErrors(), "results": out})
-}
-
-func (a *API) compileProject(w http.ResponseWriter, r *http.Request) {
-	pous, err := a.store.ListPous(r.PathValue("id"))
-	if err != nil {
-		writeErr(w, 500, "E_DB", err.Error())
-		return
-	}
-	if len(pous) == 0 {
-		writeErr(w, 400, "E_PROJECT", "no POUs")
-		return
-	}
-	srcs := []compiler.Source{}
-	for _, lib := range a.store.orderedLibraries(r.PathValue("id")) {
-		if strings.TrimSpace(lib.Content) == "" {
-			continue
-		}
-		srcs = append(srcs, compiler.Source{Namespace: lib.Name, Body: lib.Content, Visible: lib.Visibility != "PRIVATE"})
-	}
-	for _, p := range pous {
-		srcs = append(srcs, compiler.Source{Body: p.Body})
-	}
-	results, diags := compiler.CompileProjectWithModel(srcs, a.globalVars(r.PathValue("id")), a.instanceDecls(r.PathValue("id")))
 	out := make([]pouResultDTO, 0, len(results))
 	for _, res := range results {
 		out = append(out, toDTO(res))
