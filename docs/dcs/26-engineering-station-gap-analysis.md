@@ -297,3 +297,10 @@ login/workbench E2E PASS
 - 截图：`engineering-phase2-decl.png`。
 
 验证：vitest 9 passed；tsc/build；login/platform/workbench E2E 3 passed。
+
+### Phase 2 补充：项目符号搜索与重命名
+
+- `GET /projects/{id}/search?q=`：变量/POU/标签/代码行，最多 200 条；
+- `POST /projects/{id}/rename`：支持 POU 与全局标签重命名，按词边界替换所有 POU 代码；
+- 前端「搜索」对话框：结果显示位置、打开跳转、POU/标签重命名；
+- E2E 增加搜索用例。

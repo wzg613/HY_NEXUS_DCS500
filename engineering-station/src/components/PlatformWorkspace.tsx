@@ -12,6 +12,7 @@ import DiagnosticsDialog from './DiagnosticsDialog';
 import TasksDialog from './TasksDialog';
 import TagsDialog from './TagsDialog';
 import IOMapDialog from './IOMapDialog';
+import SearchDialog from './SearchDialog';
 import { PlatformApi, PlatformDevice, PlatformDiag, PlatformPou, PlatformPouResult, PlatformProject, PlatformTag, PlatformTask, PlatformVariable } from '../services/platform';
 import { api as ctrlApi, IoSnapshot } from '../services/api';
 import { joinPouBody, splitPouBody } from '../model/stBody';
@@ -74,6 +75,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
   const [tasksOpen, setTasksOpen] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
   const [ioMapOpen, setIoMapOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const importRef = useRef<HTMLInputElement | null>(null);
 
   async function loadProjects() {
@@ -668,6 +670,7 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
           <button className="btn" onClick={newPou} disabled={!project}>新建 POU</button>
           <button className="btn" onClick={save} disabled={!pou || busy}>保存</button>
           <button className="btn" onClick={() => void showRefs(pou?.name ?? '')} disabled={!pou}>引用</button>
+          <button className="btn" onClick={() => setSearchOpen(true)} disabled={!project}>搜索</button>
         </div>
         <div className="cmd-group"><span className="cmd-label">构建</span>
           <button className="btn primary" onClick={compile} disabled={!project || busy}>编译项目</button>
@@ -856,6 +859,15 @@ export default function PlatformWorkspace({ onBack }: { onBack: () => void }) {
       {tasksOpen && project && (
         <TasksDialog project={project} pous={pous} onClose={() => setTasksOpen(false)}
                      onChanged={() => { if (project) void api.listTasks(project.id).then((r) => setTasks(r.tasks ?? [])); }} />
+      )}
+      {searchOpen && project && (
+        <SearchDialog project={project} onClose={() => setSearchOpen(false)}
+                      onChanged={() => { if (project) void loadProjects(); }}
+                      onOpen={(pouId, line) => {
+                        const target = pous.find((p) => p.id === pouId);
+                        if (target) { void selectPou(target); setErrorLine(line); }
+                        setSearchOpen(false);
+                      }} />
       )}
       {ioMapOpen && project && (
         <IOMapDialog project={project} onClose={() => setIoMapOpen(false)} />

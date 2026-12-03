@@ -172,6 +172,15 @@ export class PlatformApi {
     return this.req<{ ts: string; error?: string; variables: { name: string; type: string; scope: string; binding: string; value: number; ok: boolean; quality: string }[] }>(
       `/projects/${projectId}/online`);
   }
+  search(projectId: string, q: string) {
+    return this.req<{ query: string; hits: { kind: string; id?: string; name: string; type?: string; pouId?: string; pouName?: string; line?: number; text?: string }[] }>(
+      `/projects/${projectId}/search?q=${encodeURIComponent(q)}`);
+  }
+  renameSymbol(projectId: string, kind: string, id: string, newName: string) {
+    return this.req<{ ok: boolean; old: string; new: string }>(`/projects/${projectId}/rename`, {
+      method: 'POST', body: JSON.stringify({ kind, id, newName }),
+    });
+  }
   references(projectId: string, name: string) {
     return this.req<{ references: { pouId: string; pouName: string; line: number; text: string }[] }>(
       `/projects/${projectId}/references?name=${encodeURIComponent(name)}`);
