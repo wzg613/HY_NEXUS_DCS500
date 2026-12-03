@@ -45,17 +45,23 @@ type Call struct {
 	Name string
 	Args []Expr
 }
+type Index struct {
+	Name  string
+	Index Expr
+}
 
 func (*Ident) expr()   {}
 func (*Literal) expr() {}
 func (*Binary) expr()  {}
 func (*Unary) expr()   {}
 func (*Call) expr()    {}
+func (*Index) expr()   {}
 
 type Stmt interface{ stmt() }
 
 type Assign struct {
 	Target string
+	Index  Expr
 	Value  Expr
 }
 type If struct {

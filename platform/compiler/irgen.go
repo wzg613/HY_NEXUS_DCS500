@@ -3,15 +3,29 @@ package compiler
 import "strconv"
 
 type lowerer struct {
-	diag Diagnostics
-	vars map[string]VarDecl
-	ir   *IR
+	diag   Diagnostics
+	vars   map[string]VarDecl
+	arrays map[string]arrayInfo
+	ir     *IR
 }
 
 func lower(pou *Pou, diags Diagnostics) (*IR, Diagnostics) {
-	l := &lowerer{diag: diags, vars: map[string]VarDecl{}, ir: &IR{Pou: pou.Name, Kind: pou.Kind, Vars: pou.Vars}}
+	l := &lowerer{diag: diags, vars: map[string]VarDecl{}, arrays: map[string]arrayInfo{}, ir: &IR{Pou: pou.Name, Kind: pou.Kind}}
 	for _, v := range pou.Vars {
+		if info, ok := parseArrayType(v.Type); ok {
+			l.arrays[v.Name] = info
+			for i := info.Low; i <= info.High; i++ {
+				sv := v
+				sv.Name = arrayVarName(v.Name, i)
+				sv.Type = info.Base
+				sv.Init = ""
+				l.vars[sv.Name] = sv
+				l.ir.Vars = append(l.ir.Vars, sv)
+			}
+			continue
+		}
 		l.vars[v.Name] = v
+		l.ir.Vars = append(l.ir.Vars, v)
 	}
 	if pou.Kind == Function && pou.Returns != "" {
 		l.vars[pou.Name] = VarDecl{Name: pou.Name, Type: pou.Returns, Scope: ScopeOutput}
@@ -20,6 +34,9 @@ func lower(pou *Pou, diags Diagnostics) (*IR, Diagnostics) {
 		l.stmt(s)
 	}
 	for _, v := range pou.Vars {
+		if _, isArr := l.arrays[v.Name]; isArr {
+			continue
+		}
 		if v.Init != "" && v.Scope != ScopeInput && v.Scope != ScopeOutput {
 			l.ir.InitLocals = append(l.ir.InitLocals, InitLocal{Name: v.Name, Value: v.Init, Retain: v.Retain})
 		}
@@ -34,11 +51,14 @@ func (l *lowerer) newLabel(prefix string) string {
 func (l *lowerer) stmt(s Stmt) {
 	switch x := s.(type) {
 	case *Assign:
-		if _, ok := l.vars[x.Target]; !ok {
+		target := x.Target
+		if x.Index != nil {
+			target = l.resolveIndex(x.Target, x.Index)
+		} else if _, ok := l.vars[x.Target]; !ok {
 			l.diag = append(l.diag, Diagnostic{Severity: Error, Code: "E_UNDECLARED", Message: "undeclared variable " + x.Target})
 		}
 		l.expr(x.Value)
-		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpStore, Name: x.Target})
+		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpStore, Name: target})
 	case *ExprStmt:
 		l.expr(x.Expr)
 		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpPop})
@@ -72,6 +92,9 @@ func (l *lowerer) expr(e Expr) {
 			l.diag = append(l.diag, Diagnostic{Severity: Error, Code: "E_UNDECLARED", Message: "undeclared variable " + x.Name})
 		}
 		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpLoad, Name: x.Name})
+	case *Index:
+		name := l.resolveIndex(x.Name, x.Index)
+		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpLoad, Name: name})
 	case *Unary:
 		l.expr(x.Expr)
 		if x.Op == "-" {
@@ -102,4 +125,22 @@ func (l *lowerer) expr(e Expr) {
 		}
 		l.ir.Instrs = append(l.ir.Instrs, Instr{Op: OpCall, Name: x.Name, Args: len(x.Args)})
 	}
+}
+
+func (l *lowerer) resolveIndex(name string, idx Expr) string {
+	a, ok := l.arrays[name]
+	if !ok {
+		l.diag = append(l.diag, Diagnostic{Severity: Error, Code: "E_ARRAY", Message: name + " is not an array"})
+		return name
+	}
+	i, ok := constInt(idx)
+	if !ok {
+		l.diag = append(l.diag, Diagnostic{Severity: Error, Code: "E_ARRAY_INDEX", Message: "only constant array index supported"})
+		return name
+	}
+	if i < a.Low || i > a.High {
+		l.diag = append(l.diag, Diagnostic{Severity: Error, Code: "E_ARRAY_RANGE", Message: "array index out of range"})
+		return name
+	}
+	return arrayVarName(name, i)
 }

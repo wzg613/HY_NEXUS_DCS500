@@ -84,7 +84,7 @@ func (l *Lexer) Next() Token {
 	}
 	if isDigit(r) {
 		var b strings.Builder
-		for l.pos < len(l.src) && (isDigit(l.peek()) || l.peek() == '.' || l.peek() == '_') {
+		for l.pos < len(l.src) && (isDigit(l.peek()) || l.peek() == '_' || (l.peek() == '.' && !(l.pos+1 < len(l.src) && l.src[l.pos+1] == '.'))) {
 			b.WriteRune(l.advance())
 		}
 		return Token{Kind: TokNumber, Text: b.String(), Line: line, Col: col}
@@ -104,7 +104,7 @@ func (l *Lexer) Next() Token {
 	if l.pos+1 < len(l.src) {
 		two = string([]rune{r, l.src[l.pos+1]})
 	}
-	for _, op := range []string{":=", "<=", ">=", "<>", "**"} {
+	for _, op := range []string{":=", "<=", ">=", "<>", "**", ".."} {
 		if two == op {
 			l.advance()
 			l.advance()

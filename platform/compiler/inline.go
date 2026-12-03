@@ -44,7 +44,7 @@ func (e *expander) stmt(s Stmt) []Stmt {
 	switch x := s.(type) {
 	case *Assign:
 		target := e.rename(x.Target)
-		return []Stmt{&Assign{Target: target, Value: e.expr(x.Value)}}
+		return []Stmt{&Assign{Target: target, Index: e.expr(x.Index), Value: e.expr(x.Value)}}
 	case *ExprStmt:
 		if c, ok := x.Expr.(*Call); ok {
 			if def, ok := e.instances[c.Name]; ok {
@@ -83,6 +83,8 @@ func (e *expander) expr(expr Expr) Expr {
 		return &Unary{Op: x.Op, Expr: e.expr(x.Expr)}
 	case *Binary:
 		return &Binary{Op: x.Op, Left: e.expr(x.Left), Right: e.expr(x.Right)}
+	case *Index:
+		return &Index{Name: e.rename(x.Name), Index: e.expr(x.Index)}
 	case *Call:
 		if def, ok := e.defs[x.Name]; ok && def.Kind == Function {
 			return e.inlineFC(def, x.Args)
@@ -110,7 +112,7 @@ func (e *expander) renameStmt(s Stmt, prefix string) []Stmt {
 	switch x := s.(type) {
 	case *Assign:
 		target := prefix + strings.ReplaceAll(x.Target, ".", "__")
-		return []Stmt{&Assign{Target: target, Value: e.renameExpr(x.Value, prefix)}}
+		return []Stmt{&Assign{Target: target, Index: e.renameExpr(x.Index, prefix), Value: e.renameExpr(x.Value, prefix)}}
 	case *ExprStmt:
 		return []Stmt{&ExprStmt{Expr: e.renameExpr(x.Expr, prefix)}}
 	case *If:
@@ -140,6 +142,8 @@ func (e *expander) renameExpr(expr Expr, prefix string) Expr {
 		return &Unary{Op: x.Op, Expr: e.renameExpr(x.Expr, prefix)}
 	case *Binary:
 		return &Binary{Op: x.Op, Left: e.renameExpr(x.Left, prefix), Right: e.renameExpr(x.Right, prefix)}
+	case *Index:
+		return &Index{Name: prefix + strings.ReplaceAll(x.Name, ".", "__"), Index: e.renameExpr(x.Index, prefix)}
 	case *Call:
 		args := make([]Expr, 0, len(x.Args))
 		for _, a := range x.Args {
@@ -188,6 +192,8 @@ func (e *expander) substitute(expr Expr, sub map[string]Expr) Expr {
 		return &Unary{Op: x.Op, Expr: e.substitute(x.Expr, sub)}
 	case *Binary:
 		return &Binary{Op: x.Op, Left: e.substitute(x.Left, sub), Right: e.substitute(x.Right, sub)}
+	case *Index:
+		return &Index{Name: x.Name, Index: e.substitute(x.Index, sub)}
 	case *Call:
 		args := make([]Expr, 0, len(x.Args))
 		for _, a := range x.Args {

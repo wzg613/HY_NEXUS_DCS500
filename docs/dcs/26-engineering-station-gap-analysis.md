@@ -434,3 +434,12 @@ login/workbench E2E PASS
 - `GET /projects/{id}/hardware-config` 导出 `nexus.dcs.hardware/1`：
   设备/模块/点；
 - 硬件对话框显示模板提示并可下载硬件配置 JSON。
+
+### 编译器 ARRAY（常量下标）
+
+- 词法：识别 `..`，数字不在 `..` 处吞点；
+- 声明：`ARRAY[low..high] OF TYPE`；
+- 表达式/赋值：`a[0]`、`a[2] := ...`；
+- 降低：数组展开为 `a_0..a_n` 标量，保持 NSC/VM 变量布局兼容；
+- 限制：仅常量下标；动态下标报 `E_ARRAY_INDEX`，越界报 `E_ARRAY_RANGE`；
+- 单测：常量下标 IR、动态下标拒绝；平台 API 编译 `Arr` IR=6。

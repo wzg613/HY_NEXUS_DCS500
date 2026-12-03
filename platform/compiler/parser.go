@@ -1,6 +1,10 @@
 package compiler
 
-import "strconv"
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
 
 type Parser struct {
 	lex  *Lexer
@@ -93,7 +97,23 @@ func (p *Parser) Parse() (*Pou, Diagnostics) {
 			}
 			p.next()
 			typ := p.tok.Text
-			p.next()
+			if strings.EqualFold(typ, "ARRAY") {
+				p.next()
+				if p.expect(TokOp, "[") {
+					low := p.tok.Text
+					p.next()
+					p.expect(TokOp, "..")
+					high := p.tok.Text
+					p.next()
+					p.expect(TokOp, "]")
+					p.expect(TokIdent, "OF")
+					base := p.tok.Text
+					p.next()
+					typ = fmt.Sprintf("ARRAY[%s..%s] OF %s", low, high, base)
+				}
+			} else {
+				p.next()
+			}
 			init := ""
 			if p.tok.Text == ":=" {
 				p.next()
@@ -162,11 +182,17 @@ func (p *Parser) parseStmt() Stmt {
 		return nil
 	}
 	name := p.parseNameRef()
+	var idx Expr
+	if p.tok.Text == "[" {
+		p.next()
+		idx = p.parseExpr()
+		p.expect(TokOp, "]")
+	}
 	if p.tok.Text == ":=" {
 		p.next()
 		v := p.parseExpr()
 		p.expect(TokOp, ";")
-		return &Assign{Target: name, Value: v}
+		return &Assign{Target: name, Index: idx, Value: v}
 	}
 	if p.tok.Text == "(" {
 		call := p.parseCall(name)
@@ -236,6 +262,12 @@ func (p *Parser) parsePrimary() Expr {
 		name := p.parseNameRef()
 		if p.tok.Text == "(" {
 			return p.parseCall(name)
+		}
+		if p.tok.Text == "[" {
+			p.next()
+			idx := p.parseExpr()
+			p.expect(TokOp, "]")
+			return &Index{Name: name, Index: idx}
 		}
 		return &Ident{Name: name}
 	case TokKeyword:
