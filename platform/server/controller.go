@@ -274,3 +274,158 @@ func binaryLE32(b []byte) uint32 {
 	}
 	return uint32(b[0]) | uint32(b[1])<<8 | uint32(b[2])<<16 | uint32(b[3])<<24
 }
+
+func ctrlPut(path string, body []byte) ([]byte, int, error) {
+	req, err := http.NewRequest(http.MethodPut, ctrlURL()+path, strings.NewReader(string(body)))
+	if err != nil {
+		return nil, 0, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if tok := os.Getenv("NEXUS_CTRL_TOKEN"); tok != "" {
+		req.Header.Set("X-Nexus-Token", tok)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, 0, err
+	}
+	return readAll(resp), resp.StatusCode, nil
+}
+
+func (a *API) downloadTask(w http.ResponseWriter, r *http.Request) {
+	projectID := r.PathValue("id")
+	taskID := r.PathValue("taskId")
+	task, err := a.store.GetTask(taskID)
+	if err != nil || task.ProjectID != projectID {
+		writeErr(w, 404, "E_TASK", "task not found")
+		return
+	}
+	if task.ProgramID == "" {
+		writeErr(w, 400, "E_TASK", "task has no program")
+		return
+	}
+	pous, err := a.store.ListPous(projectID)
+	if err != nil {
+		writeErr(w, 500, "E_DB", err.Error())
+		return
+	}
+	var target *Pou
+	for i := range pous {
+		if pous[i].ID == task.ProgramID {
+			target = &pous[i]
+			break
+		}
+	}
+	if target == nil || target.Kind != "PROGRAM" {
+		writeErr(w, 400, "E_TASK", "program not found")
+		return
+	}
+	srcs := []compiler.Source{}
+	for _, lib := range a.store.orderedLibraries(projectID) {
+		if strings.TrimSpace(lib.Content) == "" {
+			continue
+		}
+		srcs = append(srcs, compiler.Source{Namespace: lib.Name, Body: lib.Content, Visible: lib.Visibility != "PRIVATE"})
+	}
+	for _, p := range pous {
+		srcs = append(srcs, compiler.Source{Body: p.Body})
+	}
+	results, diags := compiler.CompileProjectWithModel(srcs, a.globalVars(projectID), a.instanceDecls(projectID))
+	if diags.HasErrors() {
+		writeErr(w, 400, "E_COMPILE", "compile failed")
+		return
+	}
+	var pkg []byte
+	for _, res := range results {
+		if res.Pou != nil && res.Pou.Kind == "PROGRAM" && res.Pou.Name == target.Name {
+			pkg, err = nscEmit(res)
+			if err != nil {
+				writeErr(w, 400, "E_NSC", err.Error())
+				return
+			}
+			break
+		}
+	}
+	if len(pkg) == 0 {
+		writeErr(w, 400, "E_NSC", "no package")
+		return
+	}
+	req, _ := http.NewRequest(http.MethodPost, ctrlURL()+"/ctrl/tasks/"+taskID+"/load", strings.NewReader(string(pkg)))
+	req.Header.Set("Content-Type", "application/octet-stream")
+	if tok := os.Getenv("NEXUS_CTRL_TOKEN"); tok != "" {
+		req.Header.Set("X-Nexus-Token", tok)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		writeErr(w, 502, "E_CTRL", err.Error())
+		return
+	}
+	body, status := readAll(resp), resp.StatusCode
+	if status != 200 {
+		writeErr(w, resp.StatusCode, "E_CTRL", string(body))
+		return
+	}
+	vars, _ := a.store.ListVariables(target.ID)
+	var ins, outs []string
+	for _, v := range vars {
+		if v.Scope == "VAR_INPUT" {
+			ins = append(ins, v.Binding)
+		}
+		if v.Scope == "VAR_OUTPUT" {
+			outs = append(outs, v.Binding)
+		}
+	}
+	bindBody, _ := json.Marshal(map[string]any{"inputs": ins, "outputs": outs})
+	if b, status, err := ctrlPost("/ctrl/tasks/"+taskID+"/bindings", bindBody); err != nil || status != 200 {
+		writeErr(w, 400, "E_BINDING", string(b))
+		return
+	}
+	cfg, _ := json.Marshal(map[string]any{"name": task.Name, "periodMs": task.IntervalMs,
+		"priority": task.Priority, "watchdogMs": task.IntervalMs * 2, "enabled": task.Enabled})
+	if b, status, err := ctrlPut("/ctrl/tasks/"+taskID, cfg); err != nil || status != 200 {
+		writeErr(w, 400, "E_TASK", string(b))
+		return
+	}
+	a.store.LogEvent(projectID, "task-download", "info", "task="+taskID+" pou="+target.Name)
+	writeJSON(w, 200, map[string]any{"ok": true, "task": taskID, "pou": target.Name, "inputs": len(ins), "outputs": len(outs)})
+}
+
+func (a *API) controllerTasksProxy(w http.ResponseWriter, r *http.Request) {
+	path := "/ctrl/tasks" + strings.TrimPrefix(r.URL.Path, "/api/v1/ctrl/tasks")
+	var body []byte
+	if r.Body != nil {
+		body, _ = readAllBody(r)
+	}
+	var rb []byte
+	var status int
+	var err error
+	switch r.Method {
+	case http.MethodGet:
+		rb, status, err = ctrlGet(path)
+	case http.MethodPut:
+		rb, status, err = ctrlPut(path, body)
+	case http.MethodPost:
+		rb, status, err = ctrlPost(path, body)
+	case http.MethodDelete:
+		req, e := http.NewRequest(http.MethodDelete, ctrlURL()+path, nil)
+		if e != nil {
+			err = e
+			break
+		}
+		resp, e := http.DefaultClient.Do(req)
+		if e != nil {
+			err = e
+			break
+		}
+		rb, status = readAll(resp), resp.StatusCode
+	default:
+		writeErr(w, 405, "E_METHOD", "method not allowed")
+		return
+	}
+	if err != nil {
+		writeErr(w, 502, "E_CTRL", err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(rb)
+}

@@ -183,6 +183,15 @@ export class PlatformApi {
     return this.req<{ alarms: { variable: string; target: string; failures: number; error: string }[] }>(`/projects/${projectId}/alarms`);
   }
   ioMap(projectId: string) { return this.req<{ entries: IOMapEntry[] }>(`/projects/${projectId}/io-map`); }
+  taskStatus() {
+    return this.req<{ tasks: { id: string; name: string; periodMs: number; priority: number; enabled: boolean; paused: boolean; fault: boolean; executions: number; overruns: number; nextDueMs: number }[] }>(`/ctrl/tasks`);
+  }
+  taskDebugAction(taskId: string, action: 'pause' | 'resume' | 'step') {
+    return this.req<{ ok: boolean }>(`/ctrl/tasks/${taskId}/debug`, { method: 'POST', body: JSON.stringify({ action }) });
+  }
+  downloadTask(projectId: string, taskId: string) {
+    return this.req<{ ok: boolean; task: string; pou: string; inputs: number; outputs: number }>(`/projects/${projectId}/tasks/${taskId}/download`, { method: 'POST', body: '{}' });
+  }
   listTasks(projectId: string) { return this.req<{ tasks: PlatformTask[] }>(`/projects/${projectId}/tasks`); }
   createTask(projectId: string, t: Partial<PlatformTask>) {
     return this.req<PlatformTask>(`/projects/${projectId}/tasks`, { method: 'POST', body: JSON.stringify(t) });
